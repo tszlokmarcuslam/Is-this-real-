@@ -2,8 +2,8 @@
 export const PIXEL_SCALE = 4 // on-screen px per art pixel
 
 export const GAITS = {
-  walking: { stride: 10, period: 0.8, stance: 0.6 }, // 4-beat lateral-sequence walk
-  running: { stride: 12, period: 0.5, stance: 0.45 } // 2-beat diagonal trot ("jog")
+  walking: { stride: 6, period: 0.6, stance: 0.6 }, // 4-beat lateral-sequence walk
+  running: { stride: 8, period: 0.4, stance: 0.45 } // 2-beat diagonal trot ("jog")
 } as const
 export type Gait = keyof typeof GAITS
 

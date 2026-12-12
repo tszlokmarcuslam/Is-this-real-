@@ -36,7 +36,7 @@ export function gaitPose(g: Gait, t: number): Pose {
   const { stride, period, stance } = GAITS[g]
   const run = g === 'running'
   const ph = (t / period) % 1
-  const lift = run ? 4 : 2.5
+  const lift = run ? 2.5 : 1.5
   const foot = (x: number, offset: number): [number, number] => {
     const q = (ph + offset) % 1
     if (q < stance) return [x + stride * (0.5 - q / stance), G] // planted: slides back as the body moves forward
@@ -45,18 +45,19 @@ export function gaitPose(g: Gait, t: number): Pose {
   }
   // walk: lateral sequence (hind, front same side, then the other side); trot: diagonal pairs together
   const o = run ? { hn: 0, ff: 0, hf: 0.5, fn: 0.5 } : { hn: 0, fn: 0.25, hf: 0.5, ff: 0.75 }
-  const [fnx, fny] = foot(run ? 40 : 39, o.fn)
-  const [ffx, ffy] = foot(run ? 36 : 35, o.ff)
-  const [hnx, hny] = foot(run ? 21 : 22, o.hn)
-  const [hfx, hfy] = foot(run ? 17 : 18, o.hf)
-  const bob = (run ? 1.2 : 0.5) * Math.sin(ph * Math.PI * 4)
+  const [fnx, fny] = foot(STAND.fnx + (run ? 1 : 0), o.fn)
+  const [ffx, ffy] = foot(STAND.ffx + (run ? 1 : 0), o.ff)
+  const [hnx, hny] = foot(STAND.hnx - (run ? 1 : 0), o.hn)
+  const [hfx, hfy] = foot(STAND.hfx - (run ? 1 : 0), o.hf)
+  const bob = (run ? 1 : 0.5) * Math.sin(ph * Math.PI * 4)
+  const shY = STAND.shY + (run ? 0.5 : 0), headY = STAND.headY + (run ? 1.5 : 0)
   return {
     ...STAND,
-    ...(run ? { headX: 45, headY: 20.5, shY: 30, earL: 0.2, earR: 0.2, tailA: 0.35, tailC: 0.05 } : {}),
+    ...(run ? { headX: STAND.headX + 1, earL: 0.2, earR: 0.2, tailA: 0.4, tailC: 0.08 } : {}),
     fnx, fny, ffx, ffy, hnx, hny, hfx, hfy,
     hipY: STAND.hipY + bob,
-    shY: (run ? 30 : STAND.shY) + bob * 0.8,
-    headY: (run ? 20.5 : STAND.headY) + bob * 0.5,
+    shY: shY + bob * 0.8,
+    headY: headY + bob * 0.5,
     gazeX: 1,
     tailW: run ? 0.3 : 0.9
   }
@@ -72,24 +73,24 @@ const ACT = {
   stare: (hold: number) =>
     A('stare', 'sit', hold, (t) => ({ ...SIT, gazeX: 0, pupil: 0.9, earL: -0.12, earR: -0.12, tailW: 1.2, eyeOpen: t % 5 > 4.2 ? 0.1 : 1 })),
   lie: (hold: number) => A('lie', 'lie', hold, (t) => ({ ...LIE, eyeOpen: t % 6 > 5 ? 0.1 : 0.6, gazeX: wob(t, 0.4) })),
-  sleep: () => A('sleep', 'sleep', Infinity, (t) => ({ ...SLEEP, hipR: SLEEP.hipR + 0.35 * wob(t, 1.6), shR: SLEEP.shR + 0.3 * wob(t, 1.6), headY: SLEEP.headY + 0.3 * wob(t, 1.6, 1) })),
+  sleep: () => A('sleep', 'sleep', Infinity, (t) => ({ ...SLEEP, hipR: SLEEP.hipR + 0.3 * wob(t, 1.6), shR: SLEEP.shR + 0.25 * wob(t, 1.6), headY: SLEEP.headY + 0.3 * wob(t, 1.6, 1) })),
   walk: (g: Gait) => A(g, 'stand', Infinity, (t) => gaitPose(g, t)),
   // ears swivel independently toward sounds, head tilts
   listen: () =>
     A('listen', 'sit', Infinity, (t) => ({ ...SIT, earL: 0.4 * wob(t, 1.3), earR: 0.4 * wob(t, 1.3, 2.2), headTilt: 0.12 * wob(t, 0.8), pupil: 0.7, gazeX: wob(t, 0.5) })),
   // reading through the monocle: eyes sweep left-to-right, line by line
-  read: () => A('read', 'sit', Infinity, (t) => ({ ...SIT, headY: SIT.headY + 1.5, headTilt: 0.06, gazeX: -1 + 2 * ((t * 0.7) % 1), gazeY: 0.3, earL: -0.1, earR: -0.1 })),
+  read: () => A('read', 'sit', Infinity, (t) => ({ ...SIT, headY: SIT.headY + 1, headTilt: 0.06, gazeX: -1 + 2 * ((t * 0.7) % 1), gazeY: 0.3, earL: -0.1, earR: -0.1 })),
   // paw to chin, eyes up, tail tapping
-  think: () => A('think', 'sit', Infinity, () => ({ ...SIT, headTilt: -0.18, gazeX: 0.6, gazeY: -1, fnx: 39, fny: 33, tailW: 1.4 })),
+  think: () => A('think', 'sit', Infinity, () => ({ ...SIT, headTilt: -0.18, gazeX: 0.6, gazeY: -1, fnx: 37, fny: 32, tailW: 1.4 })),
   // friendly question-mark tail, happy eyes, two little hops
   happy: () =>
     A('happy', 'stand', Infinity, (t) =>
-      shiftY({ ...STAND, tailA: 1.5, tailC: 0.22, eyeHappy: 1, mouth: 1, earL: -0.15, earR: -0.15 }, t < 1.6 ? -3 * Math.max(0, Math.sin(t * Math.PI * 2.5)) : 0)
+      shiftY({ ...STAND, tailA: 1.5, tailC: 0.22, eyeHappy: 1, mouth: 1, earL: -0.15, earR: -0.15 }, t < 1.6 ? -2 * Math.max(0, Math.sin(t * Math.PI * 2.5)) : 0)
     ),
   // Halloween-cat: arched back, puffed tail up, ears flat, tiny pupils
   alert: () =>
     A('alert', 'stand', Infinity, () => ({
-      ...STAND, arch: 7, hipY: 26.5, shY: 27, headY: 19, fnx: 36, ffx: 33, hnx: 25, hfx: 22,
+      ...STAND, arch: 4, hipY: 34, shY: 34.5, headY: 26, fnx: 35, ffx: 32, hnx: 27, hfx: 24,
       tailA: 1.5, tailC: 0, tailPuff: 1.1, earL: 0.8, earR: 0.8, pupil: 0, gazeX: 0, mouth: 1, bang: 1
     })),
   confused: () => A('confused', 'sit', Infinity, () => ({ ...SIT, headTilt: 0.35, earL: -0.25, earR: 0.55, gazeX: 0.8, gazeY: -1, q: 1 }))
