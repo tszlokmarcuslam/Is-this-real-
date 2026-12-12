@@ -1,0 +1,37 @@
+[package]
+name = "is-this-real"
+version = "0.2.0"
+edition = "2021"
+description = "Desktop AI pet that fact-checks your screen, audio and feeds. Local-first via Ollama."
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+regex = "1"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+xcap = "0.7"
+anyhow = "1"
+urlencoding = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+  "Foundation", "Foundation_Collections", "Globalization",
+  "Media_Ocr", "Graphics_Imaging", "Storage_Streams",
+  "Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory"
+] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

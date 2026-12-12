@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "All app windows: IPC bridge events + plugins",
+  "windows": ["pet", "snip", "overlay", "settings", "listen"],
+  "permissions": [
+    "core:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:event:allow-emit",
+    "core:event:allow-emit-to",
+    "global-shortcut:default",
+    "dialog:default",
+    "opener:default"
+  ]
+}

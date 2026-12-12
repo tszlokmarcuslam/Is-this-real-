@@ -1,14 +1,44 @@
+import './api.ts'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { stateKey, type Bubble, type LoadedSkin, type Modes, type PetState, type Settings, type Verdict } from '../../shared/types'
+import { stateKey, type Box, type Bubble, type LoadedSkin, type Modes, type PetState, type Settings, type Verdict } from '../../shared/types'
 import './pet.css'
 import { PixelCat } from './cat/PixelCat.tsx'
 
 const api = window.api
 type Action = 'check' | 'listen' | 'autopilot' | 'settings' | 'quit'
 
+// Click-through: main makes the window ignore the mouse outside these rects (window CSS px).
+let catBox: Box | null = null // opaque cat area from PixelCat; image skins use the .pet box
+let dragging = false
+let hitTimer: ReturnType<typeof setTimeout> | undefined
+let lastHits = ''
+function sendHits(rects: Box[]): void {
+  const key = JSON.stringify(rects)
+  if (key !== lastHits) api.send('pet:hitRects', rects)
+  lastHits = key
+}
+/** Throttled: reads the DOM 200 ms later, after menu/bubble pop-in animations settled. */
+function reportHits(): void {
+  if (hitTimer) return
+  hitTimer = setTimeout(() => {
+    hitTimer = undefined
+    if (dragging) return // the whole window stays hit while dragging, see onMouseDown
+    const rects = [...document.querySelectorAll('[data-hit]')].map((el) => {
+      if (el.classList.contains('pet') && catBox) return catBox
+      const r = el.getBoundingClientRect()
+      return { x: Math.floor(r.left), y: Math.floor(r.top), width: Math.ceil(r.width), height: Math.ceil(r.height) }
+    })
+    sendHits(rects)
+  }, 200)
+}
+const setCatBox = (b: Box | null): void => {
+  catBox = b
+  reportHits()
+}
+
 function Sprite({ skin, state }: { skin: LoadedSkin; state: PetState }): ReactNode {
-  if (skin.manifest.renderer === 'pixel-cat') return <PixelCat state={state} />
+  if (skin.manifest.renderer === 'pixel-cat') return <PixelCat state={state} onBounds={setCatBox} />
   return <ImageSprite skin={skin} state={state} />
 }
 
@@ -138,9 +168,10 @@ function Pet(): ReactNode {
     return () => clearTimeout(t)
   }, [bubble])
 
-  // Click-through: only the pet, menu and bubble catch the mouse. Drag moves the window.
+  useEffect(reportHits, [state, menu, bubble, skin, moving, settings])
+
+  // Drag moves the window; click-through is handled by main from the hit rects.
   useEffect(() => {
-    let ignoring = true
     const onMove = (e: MouseEvent): void => {
       const d = drag.current
       if (d) {
@@ -152,20 +183,21 @@ function Pet(): ReactNode {
         d.y = e.screenY
         if (Math.abs(dx) > 2) setMoving(dx < 0 ? 'left' : 'right') // ignore jitter on mostly vertical drags
         api.send('pet:moveBy', dx, dy)
-        return
       }
-      const ignore = !(e.target as Element).closest?.('[data-hit]')
-      if (ignore !== ignoring) api.send('pet:ignoreMouse', (ignoring = ignore))
     }
     const onUp = (): void => {
       if (drag.current && !drag.current.moved) setMenu((m) => !m)
       drag.current = null
+      dragging = false
+      reportHits()
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
+    window.addEventListener('resize', reportHits)
     return () => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('resize', reportHits)
     }
   }, [])
 
@@ -227,7 +259,13 @@ function Pet(): ReactNode {
         role="button"
         aria-label="Pet: click for menu, drag to move"
         tabIndex={0}
-        onMouseDown={(e) => e.button === 0 && (drag.current = { x: e.screenX, y: e.screenY, moved: false })}
+        onMouseDown={(e) => {
+          if (e.button !== 0) return
+          drag.current = { x: e.screenX, y: e.screenY, moved: false }
+          // a fast drag can outrun the cursor polling in main: keep the whole window hit until mouseup
+          dragging = true
+          sendHits([{ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }])
+        }}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setMenu((m) => !m)}
       >
         <div className={`body ${m?.procedural || fallbackVerdict ? `p-${state}` : ''}`}>

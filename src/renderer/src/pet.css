@@ -81,8 +81,9 @@ canvas.sprite.pixel {
 }
 
 /* Procedural physics (skin.json "procedural": true). */
+/* Idle animations are finite: an infinite one keeps the transparent window repainting forever. */
 .p-idle {
-  animation: breathe 2.6s ease-in-out infinite;
+  animation: breathe 2.6s ease-in-out 3;
 }
 @keyframes breathe {
   0%, 100% { transform: translateY(0) scale(1, 1); }
@@ -127,7 +128,7 @@ canvas.sprite.pixel {
   50% { transform: translateY(-28px) scale(0.97, 1.04); }
 }
 .p-verdict_false {
-  animation: shake 0.5s ease-in-out 3, breathe 2.6s ease-in-out 1.5s infinite;
+  animation: shake 0.5s ease-in-out 3, breathe 2.6s ease-in-out 1.5s 3;
 }
 @keyframes shake {
   0%, 100% { transform: translateX(0); }

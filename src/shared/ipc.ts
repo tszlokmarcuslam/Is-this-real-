@@ -1,5 +1,5 @@
 /**
- * IPC contract between main and renderers. Renderers use `window.api` from the preload:
+ * IPC contract between the Rust backend (src-tauri/src/ipc.rs) and renderers. Renderers use `window.api` (src/renderer/src/api.ts):
  *   api.invoke(channel, ...args) -> Promise   (ipcMain.handle in main)
  *   api.send(channel, ...args)                (ipcMain.on in main)
  *   api.on(channel, cb) -> unsubscribe        (webContents.send from main)
@@ -21,7 +21,7 @@
  *
  * send (renderer -> main, fire and forget)
  *   'pet:action'              (name: 'check' | 'listen' | 'autopilot' | 'settings' | 'quit')
- *   'pet:ignoreMouse'         (ignore: boolean)                           click-through for transparent areas
+ *   'pet:hitRects'            (rects: Box[])                              clickable areas (CSS px); elsewhere is click-through
  *   'pet:moveBy'              (dx: number, dy: number)                    drag the pet window
  *   'pet:bubbleClosed'        ()
  *   'pet:resting'             (asleep: boolean)                           a sleeping cat wanders less

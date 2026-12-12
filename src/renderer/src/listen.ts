@@ -1,3 +1,4 @@
+import './api.ts'
 import { pipeline } from '@huggingface/transformers'
 import { encodeWav } from '../../shared/wav'
 
@@ -77,12 +78,19 @@ window.api.on('listen:start', async (o: { mic: boolean; system: boolean; local: 
   stop()
   const me = gen
   const got: MediaStream[] = []
+  let note = '' // why system audio is missing, shown with the final status
   try {
     if (o.mic) got.push(await navigator.mediaDevices.getUserMedia({ audio: true }))
     if (o.system) {
-      const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }) // main supplies loopback audio
-      for (const t of s.getVideoTracks()) t.stop()
-      got.push(s)
+      // WebView2 has no silent loopback: getDisplayMedia shows a picker the user may cancel. Fall back to the mic.
+      try {
+        const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+        for (const t of s.getVideoTracks()) t.stop()
+        if (s.getAudioTracks().length) got.push(s)
+        else note = ' - system audio not shared (tick "Share audio" in the picker), microphone only'
+      } catch (e) {
+        note = ` - system audio unavailable (${e instanceof Error ? e.message : e}), microphone only`
+      }
     }
     if (me !== gen) throw new Error('cancelled')
     streams = got
@@ -100,13 +108,13 @@ window.api.on('listen:start', async (o: { mic: boolean; system: boolean; local: 
     for (const s of streams) if (s.getAudioTracks().length) ctx.createMediaStreamSource(s).connect(proc)
     proc.connect(ctx.destination) // a ScriptProcessor only runs while connected
     timer = setInterval(() => void flush(o.local, o.model), CHUNK_MS)
-    status(o.local ? 'Listening (local Whisper)' : 'Listening')
+    status((o.local ? 'Listening (local Whisper)' : 'Listening') + note)
     if (o.local) loadAsr(o.model).catch((e) => status(`Error loading Whisper: ${e instanceof Error ? e.message : e}`))
   } catch (e) {
     for (const st of got) for (const t of st.getTracks()) t.stop()
     if (me !== gen) return // stopped while starting: not an error
     stop()
-    status(`Error starting capture: ${e instanceof Error ? e.message : e}`)
+    status(`Error starting capture: ${e instanceof Error ? e.message : e}${note}`)
   }
 })
 

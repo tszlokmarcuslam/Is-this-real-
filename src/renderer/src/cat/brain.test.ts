@@ -67,3 +67,14 @@ it('accepts the pixel-cat skin manifest without image states', () => {
   expect(SkinManifestSchema.safeParse({ name: 'Cat', renderer: 'pixel-cat', states: {} }).success).toBe(true)
   expect(SkinManifestSchema.safeParse({ name: 'Bad', states: {} }).success).toBe(false)
 })
+
+import { opaqueBounds } from './PixelCat.tsx'
+describe('opaqueBounds', () => {
+  it('finds the alpha bounding box', () => {
+    const px = new Uint8ClampedArray(4 * 4 * 4)
+    expect(opaqueBounds(px, 4, 4)).toBeNull()
+    px[(1 * 4 + 2) * 4 + 3] = 255
+    px[(3 * 4 + 1) * 4 + 3] = 10
+    expect(opaqueBounds(px, 4, 4)).toEqual({ x0: 1, y0: 1, x1: 2, y1: 3 })
+  })
+})
