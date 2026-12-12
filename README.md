@@ -27,6 +27,20 @@ Spec: [desktop_ai_fact_checking_pet_project_plan.md](desktop_ai_fact_checking_pe
 Built with [Tauri 2](https://tauri.app): a Rust backend (`src-tauri/`) and a React UI in the system WebView2.
 Other scripts: `npm run build` (UI only), `npm test`, `npm run typecheck`, `cargo test` in `src-tauri/`.
 
+## Starting the pet
+- **Normal use:** build once with `npm run tauri:build`, then double-click
+  `src-tauri\target\release\is-this-real.exe` (or pin it to Start / the taskbar, or put a shortcut in
+  `shell:startup` to launch it with Windows). It is a single file; no terminal needs to stay open.
+- **While developing:** `npm run dev` (hot-reloads the UI; Rust changes rebuild automatically).
+
+When it starts, the cat appears at the bottom-right of your screen and the app connects to Ollama by itself
+(starting it if it isn't running). If models are missing it says so in a speech bubble; download them in
+Settings → Models.
+
+- **Click the cat** for the menu: Check This, Listen to Me, Auto Pilot, Settings, Quit.
+- **Drag the cat** to move it. **`Alt+Shift+C`** starts Check This from anywhere.
+- The **tray icon** (bottom-right, by the clock) has the same menu; use it to quit.
+
 ## Custom pets
 A skin is a folder with `skin.json` plus images:
 ```json
