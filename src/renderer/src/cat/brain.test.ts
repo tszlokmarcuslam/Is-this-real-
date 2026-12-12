@@ -59,8 +59,8 @@ it('renders a cat with outline, fur and blue eyes', () => {
   expect(rgba.length).toBe(W * H * 4)
   const colours = new Set<string>()
   for (let i = 0; i < rgba.length; i += 4) colours.add(rgba.slice(i, i + 3).join(','))
-  expect(colours).toContain('92,176,255') // eye blue
-  expect(colours).toContain('244,200,74') // monocle gold
+  expect(colours).toContain('112,186,245') // eye blue
+  expect(colours).toContain('232,188,76') // monocle gold
 })
 
 it('accepts the pixel-cat skin manifest without image states', () => {
