@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net blob: data:; worker-src 'self' blob:"
+    />
+    <title>Listen</title>
+  </head>
+  <body>
+    <script type="module" src="./src/listen.ts"></script>
+  </body>
+</html>

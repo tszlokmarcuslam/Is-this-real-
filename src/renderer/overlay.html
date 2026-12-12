@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'"
+    />
+    <title>Overlay</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: transparent;
+      }
+      * {
+        pointer-events: none;
+      }
+      .box {
+        position: absolute;
+        box-sizing: border-box;
+        border: 3px solid #ff3040;
+        border-radius: 8px;
+        background: rgba(255, 48, 64, 0.12);
+        box-shadow: 0 0 14px 3px rgba(255, 48, 64, 0.55);
+        animation: pulse 1.4s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        50% {
+          box-shadow: 0 0 24px 7px rgba(255, 48, 64, 0.8);
+          background: rgba(255, 48, 64, 0.2);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./src/overlay.tsx"></script>
+  </body>
+</html>

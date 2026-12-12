@@ -1,0 +1,38 @@
+/**
+ * IPC contract between main and renderers. Renderers use `window.api` from the preload:
+ *   api.invoke(channel, ...args) -> Promise   (ipcMain.handle in main)
+ *   api.send(channel, ...args)                (ipcMain.on in main)
+ *   api.on(channel, cb) -> unsubscribe        (webContents.send from main)
+ *
+ * invoke (renderer -> main, returns a value)
+ *   'settings:get'            () => Settings
+ *   'settings:save'           (patch: Partial<Settings>) => Settings      broadcasts 'settings:changed'
+ *   'settings:setKey'         (id: string, key: string) => Settings        id = provider id | 'tavily' | 'brave'; '' deletes
+ *   'settings:hasKeys'        () => Record<string, boolean>                which key ids are stored
+ *   'ollama:status'           () => { running: boolean; models: string[] }
+ *   'skin:list'               () => { id: string; name: string }[]
+ *   'skin:get'                (id?: string) => LoadedSkin                 default = settings.appearance.skin
+ *   'skin:importFolder'       () => { id: string } | null                 opens a folder dialog, validates skin.json
+ *   'skin:importPngs'         () => { id: string } | null                 opens a file dialog for idle/talking/happy/alert PNGs
+ *   'persona:preview'         (persona: Persona) => Verdict               sample verdict in that voice
+ *   'listen:audio'            (wav: ArrayBuffer) => string                cloud STT transcription
+ *   'snip:image'              () => string                                screenshot data URL for the snip window
+ *   'modes:get'               () => Modes
+ *
+ * send (renderer -> main, fire and forget)
+ *   'pet:action'              (name: 'check' | 'listen' | 'autopilot' | 'settings' | 'quit')
+ *   'pet:ignoreMouse'         (ignore: boolean)                           click-through for transparent areas
+ *   'pet:moveBy'              (dx: number, dy: number)                    drag the pet window
+ *   'pet:bubbleClosed'        ()
+ *   'openExternal'            (url: string)                               http(s) only
+ *   'snip:done'               (rect: Box | null)                          DIP, relative to the snip window
+ *   'listen:text'             (text: string)                              transcribed chunk
+ *   'listen:status'           (msg: string)                               e.g. model download progress / errors
+ *
+ * on (main -> renderer)
+ *   pet:       'pet:state' (PetState), 'pet:bubble' (Bubble | null), 'modes:changed' (Modes)
+ *   all:       'settings:changed' (Settings)
+ *   overlay:   'overlay:boxes' (Box[])                                     empty array clears
+ *   listen:    'listen:start' ({ mic, system, local: boolean, model: string }), 'listen:stop' ()
+ */
+export {}
