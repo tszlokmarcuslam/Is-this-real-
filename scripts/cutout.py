@@ -6,7 +6,7 @@ Usage: python -I scripts/cutout.py <src_dir> <out_dir> name1 name2 ...   (reads 
   so white fur inside the cat is kept).
 - Enclosed pockets (e.g. between the monocle chain and the cheek): the background is perfectly flat while
   fur is slightly tinted, so enclosed regions within POCKET_TOL of the background colour are removed too.
-- Specks smaller than MIN_ISLAND px are dropped. All files share one crop box so the pet never jumps.
+- Only the largest connected shape is kept (drops specks and stray background blotches). All files share one crop box so the pet never jumps.
 """
 import os
 import sys
@@ -17,7 +17,6 @@ from PIL import Image, ImageDraw, ImageFilter
 TOL = 18
 POCKET_TOL = 3
 MIN_POCKET = 30
-MIN_ISLAND = 400
 
 
 def fill_regions(mask: np.ndarray, min_size: int) -> np.ndarray:
@@ -35,6 +34,21 @@ def fill_regions(mask: np.ndarray, min_size: int) -> np.ndarray:
     return out
 
 
+def keep_largest(mask: np.ndarray) -> np.ndarray:
+    """Keep only the biggest connected shape (the pet): drops specks and leftover background blotches."""
+    img = Image.fromarray(mask.astype(np.uint8) * 255)
+    best = np.zeros_like(mask)
+    for y, x in np.argwhere(mask):
+        if img.getpixel((int(x), int(y))) != 255:
+            continue
+        ImageDraw.floodfill(img, (int(x), int(y)), 128)
+        comp = np.asarray(img) == 128
+        if comp.sum() > best.sum():
+            best = comp
+        img.paste(Image.fromarray(np.where(comp, 1, np.asarray(img)).astype(np.uint8)))
+    return best
+
+
 def cutout(rgb: Image.Image) -> Image.Image:
     a = np.asarray(rgb).astype(np.int16)
     bg = a[0, 0]
@@ -46,7 +60,7 @@ def cutout(rgb: Image.Image) -> Image.Image:
     outside = (np.asarray(m) == 128)[1:-1, 1:-1]
     pockets = fill_regions((dist <= POCKET_TOL) & ~outside, MIN_POCKET)
     opaque = ~(outside | pockets)
-    opaque = fill_regions(opaque, MIN_ISLAND)
+    opaque = keep_largest(opaque)
     alpha = Image.fromarray(opaque.astype(np.uint8) * 255).filter(ImageFilter.GaussianBlur(0.6))
     out = rgb.convert('RGBA')
     out.putalpha(alpha)
@@ -54,8 +68,12 @@ def cutout(rgb: Image.Image) -> Image.Image:
 
 
 def main() -> None:
-    src, out_dir, names = sys.argv[1], sys.argv[2], sys.argv[3:]
-    if src == '--crop':  # second pass: crop already-cut WebPs in out_dir to one shared box (for parallel runs)
+    args = sys.argv[1:]
+    raw = args[0] == '--raw'  # parallel runs: save full-size frames so the --crop pass shares one coordinate system
+    if raw:
+        args = args[1:]
+    src, out_dir, names = args[0], args[1], args[2:]
+    if src == '--crop':  # second pass: crop --raw WebPs in out_dir to one shared box
         return crop_existing(out_dir, names)
     data = {}
     for n in names:
@@ -66,23 +84,27 @@ def main() -> None:
             data[n].append((cutout(im.convert('RGB')), im.info.get('duration', 100)))
         print('cut', n, flush=True)
 
-    save_cropped(data, out_dir)
+    save_cropped(data, out_dir, crop=not raw)
 
 
-def save_cropped(data: dict, out_dir: str) -> None:
+def save_cropped(data: dict, out_dir: str, crop: bool = True) -> None:
+    sizes = {f.size for fr in data.values() for f, _ in fr}
+    assert len(sizes) == 1, f'frames differ in size {sizes}: crop only full-size (--raw) outputs'
     boxes = [f.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox() for fr in data.values() for f, _ in fr]
     boxes = [b for b in boxes if b]
     w, h = next(iter(data.values()))[0][0].size
     pad = 4
     box = (max(min(b[0] for b in boxes) - pad, 0), max(min(b[1] for b in boxes) - pad, 0),
            min(max(b[2] for b in boxes) + pad, w), min(max(b[3] for b in boxes) + pad, h))
+    if not crop:
+        box = (0, 0, w, h)
     print('crop box', box)
 
     os.makedirs(out_dir, exist_ok=True)
     for n, fr in data.items():
         ims = [f.crop(box) for f, _ in fr]
         path = os.path.join(out_dir, n + '.webp')
-        ims[0].save(path, save_all=True, append_images=ims[1:], duration=[d for _, d in fr], loop=0, quality=90, method=6)
+        ims[0].save(path, save_all=True, append_images=ims[1:], duration=[d for _, d in fr], loop=0, quality=90, method=4)
         print(n, os.path.getsize(path) // 1024, 'KB')
 
 
