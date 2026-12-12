@@ -37,13 +37,13 @@ function ellipse(m: Mask, cx: number, cy: number, rx: number, ry: number): void 
   fillWhere(m, cx - rx, cy - ry, cx + rx, cy + ry, (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1)
 }
 
-/** Rounded-square head shape (superellipse), rotated by `rot`. */
+/** Soft rounded head (superellipse, nearly an ellipse), rotated by `rot`. */
 function blob(m: Mask, cx: number, cy: number, rx: number, ry: number, rot: number): void {
   const cs = Math.cos(rot), sn = Math.sin(rot), r = Math.max(rx, ry) + 1
   fillWhere(m, cx - r, cy - r, cx + r, cy + r, (x, y) => {
     const dx = x - cx, dy = y - cy
     const u = dx * cs + dy * sn, v = -dx * sn + dy * cs
-    return Math.abs(u / rx) ** 2.6 + Math.abs(v / ry) ** 2.6 <= 1
+    return Math.abs(u / rx) ** 2.2 + Math.abs(v / ry) ** 2.2 <= 1
   })
 }
 
@@ -93,7 +93,7 @@ function glyph(buf: Uint8Array, g: string, x: number, y: number, c: number): voi
 function tail(m: Mask, p: Pose, t: number): void {
   let [x, y] = [p.hipX - p.hipR * 0.8, p.hipY - p.hipR * 0.3]
   let a = p.tailA
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     a += p.tailC + p.tailW * Math.sin(t * 3 - i * 0.7) * 0.3
     const nx = x - Math.cos(a) * 1.5, ny = y - Math.sin(a) * 1.5
     const r = 1.4 - i * 0.05 + p.tailPuff
