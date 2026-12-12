@@ -30,7 +30,8 @@
  *   'listen:status'           (msg: string)                               e.g. model download progress / errors
  *
  * on (main -> renderer)
- *   pet:       'pet:state' (PetState), 'pet:bubble' (Bubble | null), 'modes:changed' (Modes)
+ *   pet:       'pet:state' (PetState), 'pet:bubble' (Bubble | null), 'modes:changed' (Modes),
+ *              'pet:facing' ('left' | 'right')                             walk direction, sent at the start of a walk
  *   all:       'settings:changed' (Settings)
  *   overlay:   'overlay:boxes' (Box[])                                     empty array clears
  *   listen:    'listen:start' ({ mic, system, local: boolean, model: string }), 'listen:stop' ()

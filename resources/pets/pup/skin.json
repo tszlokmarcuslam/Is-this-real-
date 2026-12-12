@@ -1,0 +1,11 @@
+{
+  "name": "Fact Pup",
+  "procedural": true,
+  "states": {
+    "idle": "idle.svg",
+    "talking": "talking.svg",
+    "happy": "happy.svg",
+    "alert": "alert.svg",
+    "thinking": "thinking.svg"
+  }
+}

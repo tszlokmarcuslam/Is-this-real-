@@ -26,8 +26,8 @@ function skinDir(id: string): string {
 function readSkin(dir: string): { manifest: SkinManifest; images: Record<string, string> } {
   const manifest = SkinManifestSchema.parse(JSON.parse(readFileSync(join(dir, 'skin.json'), 'utf8')))
   const images: Record<string, string> = {}
-  for (const state of Object.values(manifest.states)) {
-    const p = typeof state === 'string' ? state : state.sheet
+  const files = Object.values(manifest.states).flatMap((s) => (typeof s === 'string' ? [s] : Array.isArray(s) ? s : [s.sheet]))
+  for (const p of files) {
     const full = resolve(dir, p)
     const rel = relative(dir, full)
     if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`Skin file escapes its folder: ${p}`)

@@ -43,7 +43,16 @@ body {
 }
 .sprite {
   object-fit: contain;
+  object-position: 50% 100%;
   animation: fade-in 0.15s ease-out;
+}
+/* Images get a 280x200 box centred on the 200x200 pet so wide art fits; square art renders as before. */
+img.sprite {
+  left: -40px;
+  width: 280px;
+}
+.flip {
+  transform: scaleX(-1); /* centre of the tint is the pet's centre, so mirroring stays in place */
 }
 .sheet {
   background-repeat: no-repeat;

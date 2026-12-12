@@ -112,16 +112,20 @@ export interface Modes {
   autopilot: boolean
 }
 
-/** Skin manifest (skin.json). States map to an image file or a horizontal sprite sheet.
+/** Skin manifest (skin.json). States map to an image file, a sequence of image files (each shown
+ *  `sequenceSeconds`, holding on the last) or a horizontal sprite sheet.
  *  Keys may be PetState names or the 4-image "PNGTuber Lite" names: idle, talking, happy, alert. */
 export const SkinManifestSchema = z
   .object({
     name: z.string(),
     procedural: z.boolean().default(false), // apply bob/squash/bounce physics
+    facing: z.enum(['left', 'right']).default('right'), // which way the art faces; mirrored when walking the other way
+    sequenceSeconds: z.number().positive().default(9),
     states: z.record(
       z.string(),
       z.union([
         z.string(),
+        z.array(z.string()).nonempty(),
         z.object({
           sheet: z.string(),
           frames: z.number().int().positive(),

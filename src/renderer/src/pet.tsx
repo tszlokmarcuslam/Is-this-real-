@@ -9,6 +9,22 @@ type Action = 'check' | 'listen' | 'autopilot' | 'settings' | 'quit'
 function Sprite({ skin, state }: { skin: LoadedSkin; state: PetState }): ReactNode {
   const key = stateKey(skin.manifest, state)
   const entry = skin.manifest.states[key]
+  const [seq, setSeq] = useState({ state, i: 0 })
+  useEffect(() => {
+    setSeq({ state, i: 0 })
+    if (!Array.isArray(entry)) return
+    let i = 0
+    const t = setInterval(() => {
+      setSeq({ state, i: ++i })
+      if (i >= entry.length - 1) clearInterval(t) // hold on the last entry
+    }, skin.manifest.sequenceSeconds * 1000)
+    return () => clearInterval(t)
+  }, [state, skin])
+  if (Array.isArray(entry)) {
+    // index from a previous state counts as 0, so a state change restarts the sequence on the first render
+    const file = entry[Math.min(seq.state === state ? seq.i : 0, entry.length - 1)]
+    return <img key={file} className="sprite" src={skin.images[file]} alt="" draggable={false} />
+  }
   if (typeof entry === 'string') return <img key={key} className="sprite" src={skin.images[entry]} alt="" draggable={false} />
   // shortcut: frames assumed square, upgrade if packs need other aspect ratios
   const style = {
@@ -88,6 +104,7 @@ function Pet(): ReactNode {
   const [modes, setModes] = useState<Modes>({ listening: false, autopilot: false })
   const [bubble, setBubble] = useState<Bubble | null>(null)
   const [menu, setMenu] = useState(false)
+  const [moving, setMoving] = useState<'left' | 'right' | null>(null)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
 
   useEffect(() => {
@@ -96,6 +113,7 @@ function Pet(): ReactNode {
     const offs = [
       api.on('pet:state', setState),
       api.on('pet:bubble', setBubble),
+      api.on('pet:facing', setMoving),
       api.on('modes:changed', setModes),
       api.on('settings:changed', setSettings)
     ]
@@ -126,6 +144,7 @@ function Pet(): ReactNode {
         d.moved = true
         d.x = e.screenX
         d.y = e.screenY
+        if (Math.abs(dx) > 2) setMoving(dx < 0 ? 'left' : 'right') // ignore jitter on mostly vertical drags
         api.send('pet:moveBy', dx, dy)
         return
       }
@@ -162,6 +181,10 @@ function Pet(): ReactNode {
   ]
   const verdict = bubble?.verdict?.verdict
   const appearance = settings?.appearance
+  const m = skin?.manifest
+  // skins without verdict art still get the procedural reaction for verdicts
+  const fallbackVerdict = m && state.startsWith('verdict_') && stateKey(m, state) !== state
+  const flip = m && moving && moving !== m.facing
 
   return (
     <>
@@ -201,8 +224,8 @@ function Pet(): ReactNode {
         onMouseDown={(e) => e.button === 0 && (drag.current = { x: e.screenX, y: e.screenY, moved: false })}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setMenu((m) => !m)}
       >
-        <div className={`body ${skin?.manifest.procedural ? `p-${state}` : ''}`}>
-          <div className="tint" style={{ filter: `hue-rotate(${appearance?.hue ?? 0}deg)` }}>
+        <div className={`body ${m?.procedural || fallbackVerdict ? `p-${state}` : ''}`}>
+          <div className={`tint ${flip ? 'flip' : ''}`} style={{ filter: `hue-rotate(${appearance?.hue ?? 0}deg)` }}>
             {skin && <Sprite skin={skin} state={state} />}
           </div>
           {appearance?.accessories.map(

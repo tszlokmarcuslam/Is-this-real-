@@ -81,6 +81,7 @@ function walkPetTo(x: number, y: number): Promise<void> {
     const [fromX, fromY] = win.getPosition()
     const [toX, toY] = clamp(x, y)
     const start = Date.now()
+    if (toX !== fromX) win.webContents.send('pet:facing', toX < fromX ? 'left' : 'right')
     setPetState('walking')
     const timer = setInterval(() => {
       const t = Math.min((Date.now() - start) / 900, 1)
