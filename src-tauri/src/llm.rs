@@ -32,9 +32,16 @@ fn target(task: &str) -> Target {
 /// Send, turning connection failures to Ollama into the install guide and HTTP errors into "<status> <message>".
 // shortcut: no automatic retries (the openai SDK retried 429/5xx twice); add backoff if cloud providers flake.
 async fn send(t: &Target, req: reqwest::RequestBuilder) -> anyhow::Result<Value> {
-    let res = match req.bearer_auth(&t.key).timeout(Duration::from_secs(600)).send().await {
+    let req = req.bearer_auth(&t.key).timeout(Duration::from_secs(600));
+    let retry = if t.is_ollama { req.try_clone() } else { None };
+    let res = match req.send().await {
         Ok(r) => r,
-        Err(e) if t.is_ollama && (e.is_connect() || e.is_timeout()) => bail!(OLLAMA_GUIDE),
+        // Ollama went away: start it again and retry once
+        Err(e) if t.is_ollama && e.is_connect() => match retry {
+            Some(r) if crate::ollama::ensure_running().await.is_up() => r.send().await.map_err(|_| anyhow!(OLLAMA_GUIDE))?,
+            _ => bail!(OLLAMA_GUIDE),
+        },
+        Err(e) if t.is_ollama && e.is_timeout() => bail!(OLLAMA_GUIDE),
         Err(e) => bail!("Connection error: {e}"),
     };
     let status = res.status();

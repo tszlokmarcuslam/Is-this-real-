@@ -105,13 +105,42 @@ function Models({ s, update }: { s: Settings; update: Update }) {
   const [ollama, setOllama] = useState<{ running: boolean; models: string[] } | null>(null)
   const [keys, setKeys] = useState<Record<string, string>>({})
 
+  const [missing, setMissing] = useState<string[]>([])
+  const [pull, setPull] = useState<{ busy: boolean; text: string }>({ busy: false, text: '' })
+
   const refresh = () => {
     setOllama(null)
+    // 'ollama:missing' also starts Ollama if it is installed but not running
     api
-      .invoke<{ running: boolean; models: string[] }>('ollama:status')
-      .then(setOllama, () => setOllama({ running: false, models: [] }))
+      .invoke<string[]>('ollama:missing')
+      .then(setMissing, () => setMissing([]))
+      .finally(() =>
+        api
+          .invoke<{ running: boolean; models: string[] }>('ollama:status')
+          .then(setOllama, () => setOllama({ running: false, models: [] }))
+      )
   }
   useEffect(refresh, [])
+  useEffect(() => api.on('ollama:connected', refresh), [])
+  useEffect(
+    () =>
+      api.on('ollama:pullProgress', (p: { model: string; status: string; completed?: number; total?: number }) => {
+        const pct = p.total ? ` ${Math.floor(((p.completed ?? 0) / p.total) * 100)}% of ${(p.total / 1e9).toFixed(1)} GB` : ''
+        setPull({ busy: true, text: `${p.model}: ${p.status}${pct}` })
+      }),
+    []
+  )
+
+  const download = async () => {
+    setPull({ busy: true, text: 'Starting download…' })
+    try {
+      await api.invoke('ollama:pull', missing)
+      setPull({ busy: false, text: 'Download complete.' })
+    } catch (e) {
+      setPull({ busy: false, text: String(e) })
+    }
+    refresh()
+  }
 
   const setProvider = (id: string, patch: Partial<Provider>) =>
     update((d) => ({ ...d, providers: d.providers.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
@@ -161,13 +190,24 @@ function Models({ s, update }: { s: Settings; update: Update }) {
           )}
           <button onClick={refresh}>Refresh</button>
         </div>
+        {ollama?.running && missing.length > 0 && (
+          <div className="row">
+            <span className="bad">Not downloaded yet: {missing.join(', ')}</span>
+            <button onClick={download} disabled={pull.busy}>
+              {pull.busy ? 'Downloading…' : `Download ${missing.length === 1 ? 'it' : `all ${missing.length}`}`}
+            </button>
+          </div>
+        )}
+        {pull.text && <p className="muted">{pull.text}</p>}
         {ollama && !ollama.running && (
           <div>
             <p>
-              1. Install Ollama from <Link href="https://ollama.com/download">ollama.com</Link> and start it.
+              1. Install Ollama from <Link href="https://ollama.com/download">ollama.com</Link> — the pet starts it for you
+              after that.
             </p>
             <p>
-              2. Pull the models: <code>ollama pull llama3.2-vision</code> and <code>ollama pull llama3.2:3b</code>
+              2. Press Refresh, then download the models here (or run <code>ollama pull llama3.2-vision</code> and{' '}
+              <code>ollama pull llama3.2:3b</code>).
             </p>
             <p>
               Model library: <Link href="https://ollama.com/library">ollama.com/library</Link>

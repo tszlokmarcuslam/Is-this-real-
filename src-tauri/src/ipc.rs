@@ -6,7 +6,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 
-use crate::{factcheck, llm, pet, settings, skins};
+use crate::{factcheck, llm, ollama, pet, settings, skins};
 
 /// Binary arg from the JS shim: `{"__b64": "<base64>"}`.
 pub fn bytes_arg(v: &Value) -> Result<Vec<u8>, String> {
@@ -73,6 +73,15 @@ pub async fn ipc_invoke(app: AppHandle, _window: WebviewWindow, channel: String,
                 return Ok(Value::Null);
             }
             Ok(json!({ "id": skins::import_pngs(&app, paths).map_err(e)? }))
+        }
+        "ollama:pull" => {
+            let models: Vec<String> = serde_json::from_value(arg(&args, 0)).map_err(|e| e.to_string())?;
+            ollama::pull(&app, models).await.map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        }
+        "ollama:missing" => {
+            ollama::ensure_running().await;
+            to_json(ollama::missing(&ollama::routed_models(), &ollama::installed().await))
         }
         "persona:preview" => {
             let p = serde_json::from_value(arg(&args, 0)).map_err(|e| e.to_string())?;

@@ -8,6 +8,7 @@ mod factcheck;
 mod ipc;
 mod llm;
 mod ocr;
+mod ollama;
 mod pet;
 mod prompts;
 mod search;
@@ -61,6 +62,8 @@ fn main() {
             tray.on_menu_event(|app, e| pet::action(app, e.id().as_ref())).build(app)?;
 
             pet::create_pet(handle)?;
+            // connect to (and if needed start) Ollama once the pet is on screen to report problems
+            tauri::async_runtime::spawn(ollama::connect_on_startup(handle.clone()));
             Ok(())
         })
         .run(tauri::generate_context!())

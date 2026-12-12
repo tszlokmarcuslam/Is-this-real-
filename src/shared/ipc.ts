@@ -18,6 +18,8 @@
  *   'listen:audio'            (wav: ArrayBuffer) => string                cloud STT transcription
  *   'snip:image'              () => string                                screenshot data URL for the snip window
  *   'modes:get'               () => Modes
+ *   'ollama:missing'          () => string[]                              routed Ollama models not downloaded (starts Ollama if needed)
+ *   'ollama:pull'             (models: string[]) => null                  downloads; progress via 'ollama:pullProgress'
  *
  * send (renderer -> main, fire and forget)
  *   'pet:action'              (name: 'check' | 'listen' | 'autopilot' | 'settings' | 'quit')
@@ -33,7 +35,8 @@
  * on (main -> renderer)
  *   pet:       'pet:state' (PetState), 'pet:bubble' (Bubble | null), 'modes:changed' (Modes),
  *              'pet:facing' ('left' | 'right')                             walk direction, sent at the start of a walk
- *   all:       'settings:changed' (Settings)
+ *   all:       'settings:changed' (Settings), 'ollama:connected' (null),
+ *              'ollama:pullProgress' ({ model, status, completed?, total? })
  *   overlay:   'overlay:boxes' (Box[])                                     empty array clears
  *   listen:    'listen:start' ({ mic, system, local: boolean, model: string }), 'listen:stop' ()
  */
