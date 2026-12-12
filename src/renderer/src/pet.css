@@ -51,6 +51,15 @@ img.sprite {
   left: -40px;
   width: 280px;
 }
+/* Pixel cat: 64x48 art at exactly 4x, crisp pixels, standing on the pet's bottom edge. */
+canvas.sprite.pixel {
+  inset: auto;
+  left: -28px;
+  bottom: 0;
+  width: 256px;
+  height: 192px;
+  image-rendering: pixelated;
+}
 .flip {
   transform: scaleX(-1); /* centre of the tint is the pet's centre, so mirroring stays in place */
 }

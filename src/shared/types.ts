@@ -3,6 +3,7 @@ import { z } from 'zod'
 export const PET_STATES = [
   'idle',
   'walking',
+  'running',
   'listening',
   'scanning',
   'thinking',
@@ -118,6 +119,7 @@ export interface Modes {
 export const SkinManifestSchema = z
   .object({
     name: z.string(),
+    renderer: z.literal('pixel-cat').optional(), // built-in procedural renderer instead of images
     procedural: z.boolean().default(false), // apply bob/squash/bounce physics
     facing: z.enum(['left', 'right']).default('right'), // which way the art faces; mirrored when walking the other way
     sequenceSeconds: z.number().positive().default(9),
@@ -134,7 +136,7 @@ export const SkinManifestSchema = z
       ])
     )
   })
-  .refine((m) => 'idle' in m.states, 'skin.json must define an "idle" state')
+  .refine((m) => m.renderer || 'idle' in m.states, 'skin.json must define an "idle" state')
 export type SkinManifest = z.infer<typeof SkinManifestSchema>
 
 /** A loaded skin: manifest plus every referenced file as a data URL keyed by its manifest path. */
@@ -147,6 +149,7 @@ export interface LoadedSkin {
 const ALIASES: Record<PetState, string[]> = {
   idle: [],
   walking: ['idle'],
+  running: ['walking', 'idle'],
   listening: ['idle'],
   scanning: ['thinking', 'talking'],
   thinking: ['talking'],

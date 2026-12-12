@@ -24,6 +24,7 @@
  *   'pet:ignoreMouse'         (ignore: boolean)                           click-through for transparent areas
  *   'pet:moveBy'              (dx: number, dy: number)                    drag the pet window
  *   'pet:bubbleClosed'        ()
+ *   'pet:resting'             (asleep: boolean)                           a sleeping cat wanders less
  *   'openExternal'            (url: string)                               http(s) only
  *   'snip:done'               (rect: Box | null)                          DIP, relative to the snip window
  *   'listen:text'             (text: string)                              transcribed chunk

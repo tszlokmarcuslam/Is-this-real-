@@ -1,13 +1,6 @@
 {
-  "name": "Monocle Cat",
-  "procedural": false,
-  "facing": "left",
-  "sequenceSeconds": 9,
-  "states": {
-    "idle": ["idle_standing.webp", "idle_stepping.webp", "idle_laying_down.webp", "idle_sleep.webp"],
-    "walking": "walking.webp",
-    "listening": "listening.webp",
-    "scanning": "reading.webp",
-    "thinking": "reading.webp"
-  }
+  "name": "Pixel Monocle Cat",
+  "renderer": "pixel-cat",
+  "facing": "right",
+  "states": {}
 }

@@ -2,11 +2,17 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { createRoot } from 'react-dom/client'
 import { stateKey, type Bubble, type LoadedSkin, type Modes, type PetState, type Settings, type Verdict } from '../../shared/types'
 import './pet.css'
+import { PixelCat } from './cat/PixelCat.tsx'
 
 const api = window.api
 type Action = 'check' | 'listen' | 'autopilot' | 'settings' | 'quit'
 
 function Sprite({ skin, state }: { skin: LoadedSkin; state: PetState }): ReactNode {
+  if (skin.manifest.renderer === 'pixel-cat') return <PixelCat state={state} />
+  return <ImageSprite skin={skin} state={state} />
+}
+
+function ImageSprite({ skin, state }: { skin: LoadedSkin; state: PetState }): ReactNode {
   const key = stateKey(skin.manifest, state)
   const entry = skin.manifest.states[key]
   const [seq, setSeq] = useState({ state, i: 0 })
@@ -183,7 +189,7 @@ function Pet(): ReactNode {
   const appearance = settings?.appearance
   const m = skin?.manifest
   // skins without verdict art still get the procedural reaction for verdicts
-  const fallbackVerdict = m && state.startsWith('verdict_') && stateKey(m, state) !== state
+  const fallbackVerdict = m && !m.renderer && state.startsWith('verdict_') && stateKey(m, state) !== state
   const flip = m && moving && moving !== m.facing
 
   return (

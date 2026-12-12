@@ -1,5 +1,6 @@
 import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen, session, shell, type NativeImage } from 'electron'
 import { join } from 'path'
+import { gaitSpeed, type Gait } from '../shared/cat-gait'
 import type { Box, Bubble, Modes, Persona, PetState, Settings, Verdict } from '../shared/types'
 import { startAutopilot } from './autopilot'
 import { captureScreen } from './capture'
@@ -79,21 +80,22 @@ let walking = false
 let bubbleOpen = false
 let lastUserMove = 0
 
-function walkPetTo(x: number, y: number, pxPerSec = 260): Promise<void> {
+let resting = false // renderer reports when the cat is asleep
+
+function walkPetTo(x: number, y: number, gait: Gait = 'running'): Promise<void> {
   return new Promise((done) => {
     if (!pet) return done()
     const win = pet
     const [fromX, fromY] = win.getPosition()
     const [toX, toY] = clamp(x, y)
-    const ms = Math.max(600, (Math.hypot(toX - fromX, toY - fromY) / pxPerSec) * 1000)
+    const ms = Math.max(300, (Math.hypot(toX - fromX, toY - fromY) / gaitSpeed(gait)) * 1000)
     const start = Date.now()
     if (toX !== fromX) win.webContents.send('pet:facing', toX < fromX ? 'left' : 'right')
     walking = true
-    setPetState('walking')
+    setPetState(gait)
     const timer = setInterval(() => {
-      const t = Math.min((Date.now() - start) / ms, 1)
-      const e = t < 0.1 ? t * t * 5 : t > 0.9 ? 1 - (1 - t) ** 2 * 5 : 0.05 + (t - 0.1) * 1.125 // ease in/out, steady pace in between
-      if (!win.isDestroyed()) win.setPosition(Math.round(fromX + (toX - fromX) * e), Math.round(fromY + (toY - fromY) * e))
+      const t = Math.min((Date.now() - start) / ms, 1) // constant speed so planted paws don't slide
+      if (!win.isDestroyed()) win.setPosition(Math.round(fromX + (toX - fromX) * t), Math.round(fromY + (toY - fromY) * t))
       if (t === 1) {
         clearInterval(timer)
         walking = false
@@ -107,10 +109,11 @@ function walkPetTo(x: number, y: number, pxPerSec = 260): Promise<void> {
 function wander(): void {
   setTimeout(async () => {
     const idle = pet && !walking && !checking && !bubbleOpen && !modes.listening && !modes.autopilot
-    if (idle && Date.now() - lastUserMove > 30000 && Math.random() < 0.6) {
+    // a sleeping cat mostly stays asleep
+    if (idle && Date.now() - lastUserMove > 30000 && Math.random() < (resting ? 0.15 : 0.6)) {
       const [x, y] = pet!.getPosition()
-      const wa = screen.getDisplayNearestPoint({ x, y }).workArea
-      await walkPetTo(wa.x + Math.random() * (wa.width - PET_W), y, 120)
+      const dist = (150 + Math.random() * 300) * (Math.random() < 0.5 ? -1 : 1)
+      await walkPetTo(x + dist, y, 'walking')
       setPetState(restState())
     }
     wander()
@@ -362,6 +365,7 @@ function registerIpc(): void {
 
   ipcMain.on('pet:action', (_e, name: string) => action(name))
   ipcMain.on('pet:ignoreMouse', (_e, ignore: boolean) => pet?.setIgnoreMouseEvents(!!ignore, { forward: true }))
+  ipcMain.on('pet:resting', (_e, r: boolean) => (resting = !!r))
   ipcMain.on('pet:moveBy', (_e, dx: number, dy: number) => {
     if (!pet || !Number.isFinite(dx) || !Number.isFinite(dy)) return
     const [x, y] = pet.getPosition()
