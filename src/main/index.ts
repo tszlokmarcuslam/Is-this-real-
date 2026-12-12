@@ -43,6 +43,7 @@ function setPetState(state: PetState): void {
 }
 
 function showBubble(b: Bubble | null): void {
+  bubbleOpen = !!b
   pet?.webContents.send('pet:bubble', b)
 }
 
@@ -74,25 +75,46 @@ function clamp(x: number, y: number): [number, number] {
   ]
 }
 
-function walkPetTo(x: number, y: number): Promise<void> {
+let walking = false
+let bubbleOpen = false
+let lastUserMove = 0
+
+function walkPetTo(x: number, y: number, pxPerSec = 260): Promise<void> {
   return new Promise((done) => {
     if (!pet) return done()
     const win = pet
     const [fromX, fromY] = win.getPosition()
     const [toX, toY] = clamp(x, y)
+    const ms = Math.max(600, (Math.hypot(toX - fromX, toY - fromY) / pxPerSec) * 1000)
     const start = Date.now()
     if (toX !== fromX) win.webContents.send('pet:facing', toX < fromX ? 'left' : 'right')
+    walking = true
     setPetState('walking')
     const timer = setInterval(() => {
-      const t = Math.min((Date.now() - start) / 900, 1)
-      const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2 // easeInOutQuad
+      const t = Math.min((Date.now() - start) / ms, 1)
+      const e = t < 0.1 ? t * t * 5 : t > 0.9 ? 1 - (1 - t) ** 2 * 5 : 0.05 + (t - 0.1) * 1.125 // ease in/out, steady pace in between
       if (!win.isDestroyed()) win.setPosition(Math.round(fromX + (toX - fromX) * e), Math.round(fromY + (toY - fromY) * e))
       if (t === 1) {
         clearInterval(timer)
+        walking = false
         done()
       }
     }, 16)
   })
+}
+
+/** Idle roaming: every so often stroll to a random spot along the current "floor" height. */
+function wander(): void {
+  setTimeout(async () => {
+    const idle = pet && !walking && !checking && !bubbleOpen && !modes.listening && !modes.autopilot
+    if (idle && Date.now() - lastUserMove > 30000 && Math.random() < 0.6) {
+      const [x, y] = pet!.getPosition()
+      const wa = screen.getDisplayNearestPoint({ x, y }).workArea
+      await walkPetTo(wa.x + Math.random() * (wa.width - PET_W), y, 120)
+      setPetState(restState())
+    }
+    wander()
+  }, 20000 + Math.random() * 25000)
 }
 
 function createPet(): void {
@@ -344,8 +366,10 @@ function registerIpc(): void {
     if (!pet || !Number.isFinite(dx) || !Number.isFinite(dy)) return
     const [x, y] = pet.getPosition()
     pet.setPosition(...clamp(x + dx, y + dy))
+    lastUserMove = Date.now()
   })
   ipcMain.on('pet:bubbleClosed', () => {
+    bubbleOpen = false
     clearTimeout(restTimer)
     setPetState(restState())
   })
@@ -372,6 +396,7 @@ app.whenReady().then(() => {
   })
   registerIpc()
   createPet()
+  wander()
   globalShortcut.register('Alt+Shift+C', () => check())
 })
 
