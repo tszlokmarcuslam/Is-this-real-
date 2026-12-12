@@ -122,11 +122,10 @@ impl Default for Persona {
 pub struct Appearance {
     pub skin: String,
     pub hue: f64,
-    pub accessories: Vec<String>,
 }
 impl Default for Appearance {
     fn default() -> Self {
-        Appearance { skin: "default".into(), hue: 0.0, accessories: vec![] }
+        Appearance { skin: "default".into(), hue: 0.0 }
     }
 }
 

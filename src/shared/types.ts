@@ -47,7 +47,6 @@ export interface Persona {
 export interface Appearance {
   skin: string // skin id from skin:list
   hue: number // -180..180 degrees
-  accessories: string[] // ids from ACCESSORIES
 }
 export interface Settings {
   providers: Provider[]
@@ -72,7 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   search: { provider: 'duckduckgo' },
   persona: { preset: 'default', custom: '', slang: 3 },
-  appearance: { skin: 'default', hue: 0, accessories: [] },
+  appearance: { skin: 'default', hue: 0 },
   listen: { mic: true, system: true },
   autopilotSeconds: 4
 }
@@ -85,13 +84,6 @@ export const PROVIDER_TEMPLATES: Omit<Provider, 'id'>[] = [
   { name: 'OpenRouter', baseURL: 'https://openrouter.ai/api/v1' },
   { name: 'Custom (OpenAI-compatible)', baseURL: 'http://localhost:8000/v1' }
 ]
-
-export const ACCESSORIES = [
-  { id: 'hat', name: 'Detective hat' },
-  { id: 'visor', name: 'Cyber visor' },
-  { id: 'glasses', name: 'Glasses' },
-  { id: 'bowtie', name: 'Bow tie' }
-] as const
 
 /** Screen rectangle in DIP, relative to the primary display's top-left. */
 export interface Box {

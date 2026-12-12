@@ -2,7 +2,6 @@ import './api.ts'
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ACCESSORIES,
   PROVIDER_TEMPLATES,
   TASKS,
   type Persona,
@@ -483,11 +482,6 @@ function Appearance({ s, update }: { s: Settings; update: Update }) {
     }
   }
 
-  const toggleAccessory = (id: string, on: boolean) =>
-    setAppearance({
-      accessories: on ? [...s.appearance.accessories, id] : s.appearance.accessories.filter((a) => a !== id)
-    })
-
   return (
     <>
       <section>
@@ -517,18 +511,6 @@ function Appearance({ s, update }: { s: Settings; update: Update }) {
             {s.appearance.hue}°
           </label>
           <div className="swatch" style={{ filter: `hue-rotate(${s.appearance.hue}deg)` }} aria-hidden />
-        </div>
-        <div className="row">
-          {ACCESSORIES.map((a) => (
-            <label key={a.id}>
-              <input
-                type="checkbox"
-                checked={s.appearance.accessories.includes(a.id)}
-                onChange={(e) => toggleAccessory(a.id, e.target.checked)}
-              />
-              {a.name}
-            </label>
-          ))}
         </div>
       </section>
       <section>

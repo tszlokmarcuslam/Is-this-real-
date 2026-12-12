@@ -1,6 +1,6 @@
 //! Shell: windows, pet state, bubbles, walking/wander, click-through, check/listen/autopilot flows.
 //! Port of src/main/index.ts. Pet geometry is tracked in physical px; public coordinates are DIP like Electron.
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -11,8 +11,22 @@ use tokio::sync::oneshot;
 
 use crate::types::{Bubble, Rect, Verdict};
 
-pub const PET_W: f64 = 360.0;
+pub const PET_W: f64 = 560.0;
 pub const PET_H: f64 = 440.0;
+/// Where the cat itself can be inside the pet window, in DIP (pet.css: .pet is 200x200 at right 80 / bottom 10).
+/// The rest of the window only holds the bubble (left of the cat), status pill and menu, so it may go off screen.
+pub const CAT_LEFT: f64 = 300.0;
+pub const CAT_RIGHT: f64 = 460.0;
+pub const CAT_AREA_H: f64 = 202.0;
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// What the AI is doing right now, shown in the pet's status pill; None hides it.
+pub fn status(text: Option<&str>) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit_to("pet", "pet:status", text);
+    }
+}
 
 #[derive(Default)]
 struct Shell {
@@ -32,6 +46,8 @@ struct Shell {
 
 static SHELL: LazyLock<Mutex<Shell>> = LazyLock::new(Default::default);
 static LISTEN_QUEUE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Number of the newest speech chunk; older chunks still waiting for LISTEN_QUEUE are skipped.
+static LISTEN_LATEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 // Never hold this guard across an .await or while calling into other modules.
 fn s() -> MutexGuard<'static, Shell> {
@@ -125,12 +141,8 @@ pub fn is_checking(_app: &AppHandle) -> bool {
 
 // ---------- geometry & walking ----------
 
-/// DIP at the bottom of the pet window that the cat itself can fill (pet.css: .pet bottom 10px + 192px canvas).
-/// The space above it only holds the bubble/menu, so it may go off the top of the screen.
-const CAT_AREA_H: f64 = 202.0;
-
-/// Keep the pet inside the work area of the monitor it is heading to (physical px); the window's empty top part may
-/// stick out above the screen so the cat itself can reach the top edge.
+/// Keep the cat inside the work area of the monitor it is heading to (physical px). The window's empty parts may stick
+/// out past the screen edges so the cat itself can reach every edge.
 fn clamp(app: &AppHandle, win: &WebviewWindow, x: f64, y: f64) -> (f64, f64) {
     let size = win.outer_size().map(|s| (s.width as f64, s.height as f64)).unwrap_or((PET_W, PET_H));
     let m = app.monitor_from_point(x, y).ok().flatten().or_else(|| app.primary_monitor().ok().flatten());
@@ -138,8 +150,9 @@ fn clamp(app: &AppHandle, win: &WebviewWindow, x: f64, y: f64) -> (f64, f64) {
     let wa = m.work_area();
     let (ax, ay) = (wa.position.x as f64, wa.position.y as f64);
     let (aw, ah) = (wa.size.width as f64, wa.size.height as f64);
-    let top_slack = (size.1 - CAT_AREA_H * m.scale_factor()).max(0.0);
-    (x.min(ax + aw - size.0).max(ax).round(), y.min(ay + ah - size.1).max(ay - top_slack).round())
+    let sf = m.scale_factor();
+    let top_slack = (size.1 - CAT_AREA_H * sf).max(0.0);
+    (x.min(ax + aw - CAT_RIGHT * sf).max(ax - CAT_LEFT * sf).round(), y.min(ay + ah - size.1).max(ay - top_slack).round())
 }
 
 /// Walk the pet window to (x, y) in DIP screen coordinates at gait speed (constant, so planted paws don't slide).
@@ -281,6 +294,7 @@ async fn loaded(rx: oneshot::Receiver<()>) {
 }
 
 pub fn create_pet(app: &AppHandle) -> tauri::Result<()> {
+    let _ = APP.set(app.clone());
     let (mut x, mut y) = (0.0, 0.0);
     if let Some(m) = app.primary_monitor()? {
         let (wa, sf) = (m.work_area(), m.scale_factor());
@@ -499,9 +513,13 @@ pub fn listen_text(app: &AppHandle, text: String) {
         return;
     }
     let app = app.clone();
-    // shortcut: the queue is unbounded; if speech outpaces the LLM, drop stale chunks instead.
+    let me = LISTEN_LATEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     spawn(async move {
         let _turn = LISTEN_QUEUE.lock().await;
+        // keep up with the conversation: if newer speech arrived while this chunk waited, it is stale
+        if LISTEN_LATEST.load(std::sync::atomic::Ordering::SeqCst) != me {
+            return;
+        }
         match crate::factcheck::triage(&text).await {
             Ok(claims) => {
                 for claim in claims.iter().take(2) {

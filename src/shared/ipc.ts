@@ -34,6 +34,7 @@
  *
  * on (main -> renderer)
  *   pet:       'pet:state' (PetState), 'pet:bubble' (Bubble | null), 'modes:changed' (Modes),
+ *              'pet:status' (string | null)                               what the AI is doing (status pill)
  *              'pet:facing' ('left' | 'right')                             walk direction, sent at the start of a walk
  *   all:       'settings:changed' (Settings), 'ollama:connected' (null),
  *              'ollama:pullProgress' ({ model, status, completed?, total? })

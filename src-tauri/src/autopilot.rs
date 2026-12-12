@@ -11,8 +11,6 @@ use std::{
 };
 use tauri::{async_runtime::JoinHandle, AppHandle, Manager};
 
-const PET_W: f64 = 360.0;
-const PET_H: f64 = 440.0;
 const OVERLAY_SECS: u64 = 15;
 
 pub struct Autopilot {
@@ -91,9 +89,12 @@ fn pet_px(app: &AppHandle, shot: &Shot) -> Rect {
 async fn on_misinfo(app: &AppHandle, shot: &Shot, b: Rect, verdict: Verdict) {
     let s = shot.scale;
     let (dx, dy, dw) = (shot.x as f64 / s, shot.y as f64 / s, shot.img.width() as f64 / s);
+    // positions are for the pet window; place the cat itself (pet::CAT_*) beside the text, centred on it vertically
     let right = dx + b.x + b.width + 8.0;
-    let x = if right + PET_W <= dx + dw { right } else { dx + b.x - PET_W - 8.0 };
-    let _ = pet::walk_to(app, x, dy + b.y + b.height / 2.0 - PET_H / 2.0, "running").await;
+    let cat_w = pet::CAT_RIGHT - pet::CAT_LEFT;
+    let x = if right + cat_w <= dx + dw { right - pet::CAT_LEFT } else { dx + b.x - 8.0 - pet::CAT_RIGHT };
+    let cat_mid = pet::PET_H - pet::CAT_AREA_H / 2.0;
+    let _ = pet::walk_to(app, x, dy + b.y + b.height / 2.0 - cat_mid, "running").await;
     let _ = pet::overlay_boxes(app, vec![b]);
     // = index.ts showVerdict(verdict, true)
     let _ = pet::set_state(app, "verdict_false");

@@ -72,34 +72,11 @@ function ImageSprite({ skin, state }: { skin: LoadedSkin; state: PetState }): Re
   return <div key={key} className="sprite sheet" style={style} />
 }
 
-const ACCESSORY_SVG: Record<string, ReactNode> = {
-  hat: (
-    <>
-      <path d="M62 52 Q64 16 100 14 Q136 16 138 52 Z" fill="#6b4f2a" />
-      <rect x="63" y="40" width="74" height="9" fill="#3b2a14" />
-      <ellipse cx="100" cy="53" rx="54" ry="8" fill="#4e3a1e" />
-    </>
-  ),
-  visor: <rect x="56" y="80" width="88" height="24" rx="12" fill="#29e0ff" fillOpacity="0.7" stroke="#0a5d73" strokeWidth="3" />,
-  glasses: (
-    <g fill="#ffffff" fillOpacity="0.15" stroke="#222" strokeWidth="4">
-      <circle cx="75" cy="92" r="15" />
-      <circle cx="125" cy="92" r="15" />
-      <path d="M90 92 Q100 85 110 92" fill="none" />
-    </g>
-  ),
-  bowtie: (
-    <g fill="#d6263b" stroke="#7a1020" strokeWidth="2">
-      <path d="M100 166 L78 155 L78 177 Z" />
-      <path d="M100 166 L122 155 L122 177 Z" />
-      <circle cx="100" cy="166" r="6" />
-    </g>
-  )
-}
-
 function Rich({ text }: { text: string }): ReactNode {
   return text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))
 }
+
+const LABEL: Record<Verdict['verdict'], string> = { true: 'Verified', false: 'Misinformation', unsure: 'Unverified' }
 
 function VerdictView({ v }: { v: Verdict }): ReactNode {
   const open = (url: string) => (e: React.MouseEvent) => {
@@ -116,6 +93,7 @@ function VerdictView({ v }: { v: Verdict }): ReactNode {
   } else head = 'I am not sure, there are no reputable sources I can compare this to online. ' + summary
   return (
     <>
+      <p className="label">{LABEL[v.verdict]}</p>
       {v.claim && <p className="claim">“{v.claim}”</p>}
       <p>{head.trim()}</p>
       {v.sources.length > 0 && (
@@ -141,6 +119,7 @@ function Pet(): ReactNode {
   const [bubble, setBubble] = useState<Bubble | null>(null)
   const [menu, setMenu] = useState(false)
   const [moving, setMoving] = useState<'left' | 'right' | null>(null)
+  const [status, setStatus] = useState<string | null>(null) // what the AI is doing right now (Rust 'pet:status')
   const [held, setHeld] = useState(false) // being dragged: the cat dangles as if picked up
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
 
@@ -150,6 +129,7 @@ function Pet(): ReactNode {
     const offs = [
       api.on('pet:state', setState),
       api.on('pet:bubble', setBubble),
+      api.on('pet:status', setStatus),
       api.on('pet:facing', setMoving),
       api.on('modes:changed', setModes),
       api.on('settings:changed', setSettings)
@@ -229,11 +209,18 @@ function Pet(): ReactNode {
   return (
     <>
       {bubble && (
-        <div className={`bubble ${verdict ?? 'text'}`} data-hit role="status">
+        <div className={`bubble ${verdict ?? 'text'}`} data-hit role="dialog" aria-live="polite">
           <button className="close" aria-label="Close" onClick={close}>
             ×
           </button>
           {bubble.verdict ? <VerdictView v={bubble.verdict} /> : <p className="plain"><Rich text={bubble.text ?? ''} /></p>}
+        </div>
+      )}
+
+      {status && (
+        <div className="status" role="status" aria-live="polite">
+          <span className="spinner" aria-hidden="true" />
+          {status}
         </div>
       )}
 
@@ -245,7 +232,7 @@ function Pet(): ReactNode {
               <button
                 key={id}
                 data-hit
-                style={{ left: 180 + 118 * Math.cos(a), top: 330 - 118 * Math.sin(a) }}
+                style={{ left: 380 + 118 * Math.cos(a), top: 330 - 118 * Math.sin(a) }}
                 onClick={() => act(id)}
               >
                 {label}
@@ -274,14 +261,6 @@ function Pet(): ReactNode {
           <div className={`tint ${flip ? 'flip' : ''}`} style={{ filter: `hue-rotate(${appearance?.hue ?? 0}deg)` }}>
             {skin && <Sprite skin={skin} state={state} held={held} />}
           </div>
-          {appearance?.accessories.map(
-            (id) =>
-              ACCESSORY_SVG[id] && (
-                <svg key={id} className="accessory" viewBox="0 0 200 200" aria-hidden="true">
-                  {ACCESSORY_SVG[id]}
-                </svg>
-              )
-          )}
         </div>
       </div>
     </>

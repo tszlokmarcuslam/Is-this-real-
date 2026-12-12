@@ -1,5 +1,6 @@
 //! Port of src/main/factcheck.ts.
 use crate::llm::chat;
+use crate::pet;
 use crate::prompts::{persona_prompt, CORE_PROMPT, TRIAGE_PROMPT, VISION_PROMPT};
 use crate::search::{search, SearchResult};
 use crate::settings;
@@ -35,13 +36,30 @@ async fn judge(claim: &str, results: &[SearchResult], persona: &Persona) -> anyh
 
 /// Deviation note: the TS rejected on LLM errors (shown as an error bubble); PORT.md wants a plain Verdict,
 /// so an LLM error becomes an unsure verdict whose summary is the error message.
+/// Hides the status pill when dropped.
+struct StatusGuard;
+impl Drop for StatusGuard {
+    fn drop(&mut self) {
+        pet::status(None);
+    }
+}
+
 fn or_error(claim: &str, r: anyhow::Result<Verdict>) -> Verdict {
     r.unwrap_or_else(|e| Verdict { summary: format!("{e:#}"), ..unsure(claim) })
 }
 
 pub async fn check_claim(claim: &str) -> Verdict {
+    let short: String = claim.chars().take(60).collect();
+    let ellipsis = if claim.chars().count() > 60 { "…" } else { "" };
+    pet::status(Some(&format!("Searching the web for \"{short}{ellipsis}\"")));
     let results = search(claim).await.unwrap_or_default();
-    or_error(claim, judge(claim, &results, &settings::get().persona).await)
+    pet::status(Some(&match results.len() {
+        0 => "No sources found — weighing what I know…".to_string(),
+        n => format!("Reading {n} source{} and weighing the evidence…", if n == 1 { "" } else { "s" }),
+    }));
+    let v = or_error(claim, judge(claim, &results, &settings::get().persona).await);
+    pet::status(None);
+    v
 }
 
 fn claims(text: &str) -> Vec<String> {
@@ -62,6 +80,8 @@ pub async fn triage_task(text: &str, task: &str) -> anyhow::Result<Vec<String>> 
 }
 
 pub async fn claims_from_image(png: &[u8]) -> anyhow::Result<Vec<String>> {
+    pet::status(Some("Reading your snip…"));
+    let _done = StatusGuard; // clears the pill even when the model call fails
     let data_url = format!("data:image/png;base64,{}", B64.encode(png));
     let user = json!([
         { "type": "text", "text": "Extract the checkable claims from this screenshot." },

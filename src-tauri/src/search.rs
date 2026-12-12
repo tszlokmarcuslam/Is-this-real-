@@ -13,7 +13,9 @@ pub struct SearchResult {
     pub snippet: String,
 }
 
-const MAX: usize = 6;
+/// Few, short results: the judge model reads all of them, and its prompt size is what makes a check slow.
+const MAX: usize = 3;
+const SNIPPET_CHARS: usize = 300;
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 
 fn re(cell: &'static OnceLock<Regex>, pat: &str) -> &'static Regex {
@@ -123,6 +125,12 @@ async fn query(provider: &str, q: &str) -> anyhow::Result<Vec<SearchResult>> {
 pub async fn search(q: &str) -> anyhow::Result<Vec<SearchResult>> {
     let mut r = query(&settings::get().search.provider, q).await.unwrap_or_default();
     r.truncate(MAX);
+    for x in &mut r {
+        if let Some((i, _)) = x.snippet.char_indices().nth(SNIPPET_CHARS) {
+            x.snippet.truncate(i);
+            x.snippet.push('…');
+        }
+    }
     Ok(r)
 }
 
