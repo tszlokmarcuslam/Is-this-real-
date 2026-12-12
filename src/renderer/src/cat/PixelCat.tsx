@@ -29,7 +29,7 @@ function same(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
  * and the canvas is only written when the pixels changed (a transparent window repaints on every canvas write).
  * onBounds gets the opaque area in window CSS px whenever it changes (for click-through hit testing).
  */
-export function PixelCat({ state, onBounds }: { state: PetState; onBounds?: (b: Box | null) => void }): ReactNode {
+export function PixelCat({ state, held = false, onBounds }: { state: PetState; held?: boolean; onBounds?: (b: Box | null) => void }): ReactNode {
   const canvas = useRef<HTMLCanvasElement>(null)
   const brain = useRef<CatBrain | null>(null)
   const boundsCb = useRef(onBounds)
@@ -39,6 +39,8 @@ export function PixelCat({ state, onBounds }: { state: PetState; onBounds?: (b: 
     if (brain.current) brain.current.set(state)
     else brain.current = new CatBrain(state)
   }, [state])
+
+  useEffect(() => brain.current?.hold(held), [held])
 
   useEffect(() => {
     const cv = canvas.current!

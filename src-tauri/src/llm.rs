@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-const OLLAMA_GUIDE: &str = "Ollama isn't running. Install it from https://ollama.com, then run `ollama pull llama3.2-vision` and `ollama pull llama3.2:3b`.";
+const OLLAMA_GUIDE: &str = "Ollama isn't running. Install it from https://ollama.com, then run `ollama pull gemma3:4b` and `ollama pull llama3.2:3b`.";
 
 pub(crate) fn http() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();

@@ -71,7 +71,7 @@ impl Default for Routes {
     fn default() -> Self {
         Routes {
             triage: route("ollama", "llama3.2:3b"),
-            vision: route("ollama", "llama3.2-vision"),
+            vision: route("ollama", "gemma3:4b"),
             factcheck: route("ollama", "llama3.2:3b"),
             autopilot: route("ollama", "llama3.2:3b"),
             stt: route("local", "Xenova/whisper-base.en"),

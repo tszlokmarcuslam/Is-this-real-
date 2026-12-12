@@ -206,7 +206,7 @@ function Models({ s, update }: { s: Settings; update: Update }) {
               after that.
             </p>
             <p>
-              2. Press Refresh, then download the models here (or run <code>ollama pull llama3.2-vision</code> and{' '}
+              2. Press Refresh, then download the models here (or run <code>ollama pull gemma3:4b</code> and{' '}
               <code>ollama pull llama3.2:3b</code>).
             </p>
             <p>

@@ -93,7 +93,19 @@ const ACT = {
       ...STAND, arch: 4, hipY: 34, shY: 34.5, headY: 26, fnx: 35, ffx: 32, hnx: 27, hfx: 24,
       tailA: 1.5, tailC: 0, tailPuff: 1.1, earL: 0.8, earR: 0.8, pupil: 0, gazeX: 0, mouth: 1, bang: 1
     })),
-  confused: () => A('confused', 'sit', Infinity, () => ({ ...SIT, headTilt: 0.35, earL: -0.25, earR: 0.55, gazeX: 0.8, gazeY: -1, q: 1 }))
+  confused: () => A('confused', 'sit', Infinity, () => ({ ...SIT, headTilt: 0.35, earL: -0.25, earR: 0.55, gazeX: 0.8, gazeY: -1, q: 1 })),
+  // picked up under the front legs: hangs long, arms up, hind legs and tail dangling, swaying like a pendulum
+  held: () =>
+    A('held', 'stand', Infinity, (t) => {
+      const sway = Math.sin(t * 2.6) * 1.3
+      return {
+        // lifted off the ground (paws at 40, shadow at 44); arms stick out past the sides of the head
+        ...STAND, hipX: 32 + sway, hipY: 31, hipR: 4, shX: 32, shY: 20, shR: 4.4, arch: 0,
+        headX: 32.5, headY: 11, headTilt: -sway * 0.02, earL: 0.15, earR: 0.15, gazeX: 0, gazeY: 0, pupil: 0.9,
+        fnx: 45, fny: 18, ffx: 19, ffy: 18, hnx: 34 + sway * 1.6, hny: 41, hfx: 30 + sway * 1.6, hfy: 41,
+        tailA: -1.45, tailC: 0.06, tailW: 0.35
+      }
+    })
 }
 
 /** Idle routine: stand and look around, sit, stare, lie down, then fall asleep. */
@@ -129,6 +141,8 @@ export class CatBrain {
   private from: Pose = STAND
   private blend = 0.3
   private shown: Pose = STAND
+  private state: PetState = 'idle'
+  private holding = false
   time = 0
 
   constructor(state: PetState = 'idle') {
@@ -140,11 +154,23 @@ export class CatBrain {
   }
 
   set(state: PetState): void {
+    this.state = state
+    if (this.holding) return // picked up: resume this state when put down
     const plan = PLANS[state]()
     const hurry = state === 'walking' || state === 'running'
     const steps = route(this.act.posture, plan[0].posture, hurry).map((p) => still(p, p === 'stretch' ? 1.3 : hurry ? 0.1 : 0.35))
     this.queue = [...steps, ...plan]
     this.next()
+  }
+
+  /** Picked up / put down by the user. Putting it down lands it on its feet, then it carries on with its state. */
+  hold(on: boolean): void {
+    if (on === this.holding) return
+    this.holding = on
+    if (!on) return this.set(this.state)
+    this.queue = [ACT.held()]
+    this.next()
+    this.blend = 0.2
   }
 
   private next(): void {

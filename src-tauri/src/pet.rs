@@ -125,7 +125,12 @@ pub fn is_checking(_app: &AppHandle) -> bool {
 
 // ---------- geometry & walking ----------
 
-/// Keep the pet fully inside the work area of the monitor it is heading to (physical px).
+/// DIP at the bottom of the pet window that the cat itself can fill (pet.css: .pet bottom 10px + 192px canvas).
+/// The space above it only holds the bubble/menu, so it may go off the top of the screen.
+const CAT_AREA_H: f64 = 202.0;
+
+/// Keep the pet inside the work area of the monitor it is heading to (physical px); the window's empty top part may
+/// stick out above the screen so the cat itself can reach the top edge.
 fn clamp(app: &AppHandle, win: &WebviewWindow, x: f64, y: f64) -> (f64, f64) {
     let size = win.outer_size().map(|s| (s.width as f64, s.height as f64)).unwrap_or((PET_W, PET_H));
     let m = app.monitor_from_point(x, y).ok().flatten().or_else(|| app.primary_monitor().ok().flatten());
@@ -133,7 +138,8 @@ fn clamp(app: &AppHandle, win: &WebviewWindow, x: f64, y: f64) -> (f64, f64) {
     let wa = m.work_area();
     let (ax, ay) = (wa.position.x as f64, wa.position.y as f64);
     let (aw, ah) = (wa.size.width as f64, wa.size.height as f64);
-    (x.min(ax + aw - size.0).max(ax).round(), y.min(ay + ah - size.1).max(ay).round())
+    let top_slack = (size.1 - CAT_AREA_H * m.scale_factor()).max(0.0);
+    (x.min(ax + aw - size.0).max(ax).round(), y.min(ay + ah - size.1).max(ay - top_slack).round())
 }
 
 /// Walk the pet window to (x, y) in DIP screen coordinates at gait speed (constant, so planted paws don't slide).

@@ -14,7 +14,7 @@ Spec: [desktop_ai_fact_checking_pet_project_plan.md](desktop_ai_fact_checking_pe
 ## Setup
 1. Install [Ollama](https://ollama.com), then:
    ```
-   ollama pull llama3.2-vision
+   ollama pull gemma3:4b
    ollama pull llama3.2:3b
    ```
 2. Install [Rust](https://rustup.rs) and the Microsoft C++ Build Tools (Tauri prerequisites), then:

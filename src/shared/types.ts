@@ -65,7 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   providers: [{ id: 'ollama', name: 'Ollama (local)', baseURL: OLLAMA_URL }],
   routes: {
     triage: { provider: 'ollama', model: 'llama3.2:3b' },
-    vision: { provider: 'ollama', model: 'llama3.2-vision' },
+    vision: { provider: 'ollama', model: 'gemma3:4b' },
     factcheck: { provider: 'ollama', model: 'llama3.2:3b' },
     autopilot: { provider: 'ollama', model: 'llama3.2:3b' },
     stt: { provider: 'local', model: 'Xenova/whisper-base.en' }

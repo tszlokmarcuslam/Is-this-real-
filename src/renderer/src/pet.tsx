@@ -37,8 +37,8 @@ const setCatBox = (b: Box | null): void => {
   reportHits()
 }
 
-function Sprite({ skin, state }: { skin: LoadedSkin; state: PetState }): ReactNode {
-  if (skin.manifest.renderer === 'pixel-cat') return <PixelCat state={state} onBounds={setCatBox} />
+function Sprite({ skin, state, held }: { skin: LoadedSkin; state: PetState; held: boolean }): ReactNode {
+  if (skin.manifest.renderer === 'pixel-cat') return <PixelCat state={state} held={held} onBounds={setCatBox} />
   return <ImageSprite skin={skin} state={state} />
 }
 
@@ -141,6 +141,7 @@ function Pet(): ReactNode {
   const [bubble, setBubble] = useState<Bubble | null>(null)
   const [menu, setMenu] = useState(false)
   const [moving, setMoving] = useState<'left' | 'right' | null>(null)
+  const [held, setHeld] = useState(false) // being dragged: the cat dangles as if picked up
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
 
   useEffect(() => {
@@ -178,17 +179,18 @@ function Pet(): ReactNode {
         const dx = e.screenX - d.x
         const dy = e.screenY - d.y
         if (!d.moved && Math.hypot(dx, dy) < 4) return
+        if (!d.moved) setHeld(true)
         d.moved = true
         d.x = e.screenX
         d.y = e.screenY
-        if (Math.abs(dx) > 2) setMoving(dx < 0 ? 'left' : 'right') // ignore jitter on mostly vertical drags
-        api.send('pet:moveBy', dx, dy)
+        api.send('pet:moveBy', dx, dy) // no facing change while dragged: a held cat flipping side to side looks odd
       }
     }
     const onUp = (): void => {
       if (drag.current && !drag.current.moved) setMenu((m) => !m)
       drag.current = null
       dragging = false
+      setHeld(false)
       reportHits()
     }
     window.addEventListener('mousemove', onMove)
@@ -270,7 +272,7 @@ function Pet(): ReactNode {
       >
         <div className={`body ${m?.procedural || fallbackVerdict ? `p-${state}` : ''}`}>
           <div className={`tint ${flip ? 'flip' : ''}`} style={{ filter: `hue-rotate(${appearance?.hue ?? 0}deg)` }}>
-            {skin && <Sprite skin={skin} state={state} />}
+            {skin && <Sprite skin={skin} state={state} held={held} />}
           </div>
           {appearance?.accessories.map(
             (id) =>
