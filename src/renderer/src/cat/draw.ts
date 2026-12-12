@@ -119,8 +119,10 @@ export function drawCat(p: Pose, t: number): Uint8ClampedArray {
   const back = newMask()
   tail(back, p, t)
   stamp(buf, back, FUR)
+  // a front paw lifted off the ground (thinking, being held) is drawn as its own outlined limb in front of the body
+  const raised = (y: number): boolean => y < GROUND - 3
   const far = newMask()
-  leg(far, p.shX - 1.5, p.shY + 2, p.ffx, p.ffy)
+  if (!raised(p.ffy)) leg(far, p.shX - 1.5, p.shY + 2, p.ffx, p.ffy)
   leg(far, p.hipX - 1, p.hipY + 2, p.hfx, p.hfy)
   stamp(buf, far, FAR)
 
@@ -135,7 +137,7 @@ export function drawCat(p: Pose, t: number): Uint8ClampedArray {
     capsule(s, prev[0], prev[1], p.hipR + (p.shR - p.hipR) * ((i - 1) / 8), x, y, p.hipR + (p.shR - p.hipR) * u)
     prev = [x, y]
   }
-  leg(s, p.shX, p.shY + 2, p.fnx, p.fny)
+  if (!raised(p.fny)) leg(s, p.shX, p.shY + 2, p.fnx, p.fny)
   leg(s, p.hipX + 1, p.hipY + 2, p.hnx, p.hny)
 
   const hx = p.headX, hy = p.headY
@@ -154,6 +156,10 @@ export function drawCat(p: Pose, t: number): Uint8ClampedArray {
     ears.push(e)
   }
   stamp(buf, s, FUR)
+  const front = newMask()
+  if (raised(p.ffy)) leg(front, p.shX - 1.5, p.shY + 2, p.ffx, p.ffy)
+  if (raised(p.fny)) leg(front, p.shX, p.shY + 2, p.fnx, p.fny)
+  stamp(buf, front, FUR)
 
   // pink inner ears, shrunk toward each ear's centre
   for (const [a, b, c] of ears) {

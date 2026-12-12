@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Decides what the cat does for each PetState and produces a smoothly blended Pose every frame.
  * Posture changes go through natural in-between postures (stand -> sit -> lie, lie -> stretch -> stand).
  */
@@ -94,16 +94,17 @@ const ACT = {
       tailA: 1.5, tailC: 0, tailPuff: 1.1, earL: 0.8, earR: 0.8, pupil: 0, gazeX: 0, mouth: 1, bang: 1
     })),
   confused: () => A('confused', 'sit', Infinity, () => ({ ...SIT, headTilt: 0.35, earL: -0.25, earR: 0.55, gazeX: 0.8, gazeY: -1, q: 1 })),
-  // picked up under the front legs: hangs long, arms up, hind legs and tail dangling, swaying like a pendulum
+  // held by the scruff: head on top, body hanging straight down, front paws dangling against the belly,
+  // hind legs and tail hanging, ears a little back, calm face; only a slight pendulum sway
   held: () =>
     A('held', 'stand', Infinity, (t) => {
-      const sway = Math.sin(t * 2.6) * 1.3
+      const sway = Math.sin(t * 2.2) * 0.6
       return {
-        // lifted off the ground (paws at 40, shadow at 44); arms stick out past the sides of the head
-        ...STAND, hipX: 32 + sway, hipY: 31, hipR: 4, shX: 32, shY: 20, shR: 4.4, arch: 0,
-        headX: 32.5, headY: 11, headTilt: -sway * 0.02, earL: 0.15, earR: 0.15, gazeX: 0, gazeY: 0, pupil: 0.9,
-        fnx: 45, fny: 18, ffx: 19, ffy: 18, hnx: 34 + sway * 1.6, hny: 41, hfx: 30 + sway * 1.6, hfy: 41,
-        tailA: -1.45, tailC: 0.06, tailW: 0.35
+        // chubby pear-shaped body, lifted off the ground (feet at 40, shadow stays at 44)
+        ...STAND, hipX: 32 + sway, hipY: 30, hipR: 7.5, shX: 32, shY: 21, shR: 5.5, arch: 0,
+        headX: 32, headY: 10, headTilt: -sway * 0.03, earL: 0.3, earR: 0.3, gazeX: 0, gazeY: 0, pupil: 0.4,
+        fnx: 36, fny: 29, ffx: 28, ffy: 29, hnx: 34 + sway * 1.4, hny: 40, hfx: 29 + sway * 1.4, hfy: 40,
+        tailA: -1.5, tailC: 0.03, tailW: 0.25
       }
     })
 }
