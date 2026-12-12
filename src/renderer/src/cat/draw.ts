@@ -11,30 +11,33 @@ export const W = 64 * S
 export const H = 48 * S
 const GROUND = 44
 
-// palette index -> [r, g, b, a]
+// palette index -> [r, g, b, a]. Soft style: warm light outline, flat white fill, almost no shading.
 const PAL: [number, number, number, number][] = [
   [0, 0, 0, 0], // 0 transparent
-  [98, 92, 120, 255], // 1 outline (soft violet-grey)
-  [253, 252, 248, 255], // 2 fur
-  [228, 229, 239, 255], // 3 fur shade
-  [196, 198, 216, 255], // 4 fur deep shade
-  [214, 216, 230, 255], // 5 far-limb fur
-  [180, 183, 204, 255], // 6 far-limb shade
-  [248, 182, 197, 255], // 7 pink (inner ear)
-  [231, 141, 162, 255], // 8 pink deep / nose
-  [112, 186, 245, 255], // 9 iris
-  [44, 104, 190, 255], // 10 iris top
-  [28, 34, 62, 255], // 11 pupil
+  [178, 164, 156, 255], // 1 outline (warm light grey)
+  [255, 255, 255, 255], // 2 fur
+  [243, 239, 235, 255], // 3 faint shade
+  [218, 208, 201, 255], // 4 interior line (where parts overlap)
+  [250, 248, 246, 255], // 5 far-limb fur
+  [104, 80, 74, 255], // 6 dark brown (lids, glyphs)
+  [246, 196, 200, 255], // 7 pink (inner ear)
+  [226, 146, 158, 255], // 8 pink deep / nose
+  [124, 186, 238, 255], // 9 iris
+  [66, 124, 198, 255], // 10 iris dark
+  [40, 48, 78, 255], // 11 pupil
   [255, 255, 255, 255], // 12 highlight
-  [232, 188, 76, 255], // 13 gold
-  [158, 112, 38, 255], // 14 gold shade
-  [252, 230, 150, 255], // 15 gold light
-  [160, 163, 186, 255], // 16 whisker
-  [0, 0, 0, 46], // 17 ground shadow
+  [228, 186, 88, 255], // 13 gold
+  [178, 136, 62, 255], // 14 gold shade
+  [250, 226, 150, 255], // 15 gold light
+  [206, 196, 190, 255], // 16 whisker
+  [0, 0, 0, 26], // 17 ground shadow
   [230, 243, 255, 255] // 18 lens glint
 ]
-const OUT = 1, FUR = 2, SHADE = 3, DEEP = 4, FAR = 5, FARSH = 6, PINK = 7, PINKD = 8, IRIS = 9, IRISD = 10
+const OUT = 1, FUR = 2, SHADE = 3, LINE = 4, FAR = 5, DARK = 6, PINK = 7, PINKD = 8, IRIS = 9, IRISD = 10
 const PUPIL = 11, HI = 12, GOLD = 13, GOLDD = 14, GOLDL = 15, WHISK = 16, SHADOW = 17, GLINT = 18
+
+/** Cheap deterministic per-pixel noise, for a hand-drawn broken line. */
+const hash = (x: number, y: number): number => ((x * 73856093) ^ (y * 19349663)) >>> 0
 
 type Mask = Uint8Array
 const newMask = (): Mask => new Uint8Array(W * H)
@@ -75,18 +78,22 @@ function triangle(m: Mask, a: number[], b: number[], c: number[], col: number): 
   })
 }
 
-/** Composite a part: 1px outline on its border, two-tone soft shading along the lower/back edge. */
-function stamp(buf: Uint8Array, m: Mask, shade: number, deep: number, base: number): void {
+/** Composite a part: outline where it meets empty space, a faint broken line where it overlaps another part,
+ *  and one faint shade row along its underside. */
+function stamp(buf: Uint8Array, m: Mask, base: number): void {
   const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= W || y >= H ? 0 : m[y * W + x])
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const c = m[y * W + x]
       if (!c) continue
+      const i = y * W + x
       let out = c
-      if (!at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1)) out = OUT
-      else if (c === base && (!at(x, y + 2) || !at(x - 2, y + 1))) out = deep
-      else if (c === base && (!at(x, y + 5) || !at(x - 4, y + 3))) out = shade
-      buf[y * W + x] = out
+      if (!at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1)) {
+        const under = buf[i]
+        if (under && under !== SHADOW) out = hash(x, y) % 4 === 0 ? c : LINE // interior contour, sketchy
+        else out = hash(x, y) % 9 === 0 ? LINE : OUT
+      } else if (c === base && !at(x, y + 2)) out = base === FUR ? SHADE : c
+      buf[i] = out
     }
 }
 
@@ -121,7 +128,8 @@ const GLYPHS: Record<string, string[]> = {
   z: ['###', '.#.', '#..', '###'],
   Z: ['####', '..#.', '.#..', '####'],
   '?': ['###', '..#', '.##', '...', '.#.'],
-  '!': ['#', '#', '#', '.', '#']
+  '!': ['#', '#', '#', '.', '#'],
+  '<3': ['##.##', '#####', '#####', '.###.', '..#..']
 }
 /** Glyphs are positioned in art units; each glyph pixel is S x S. */
 function glyph(buf: Uint8Array, g: string, x: number, y: number, c: number): void {
@@ -146,14 +154,14 @@ function drawTail(buf: Uint8Array, p: Pose, t: number): void {
     const r = 2.2 - (i / pts.length) * 0.7 + p.tailPuff
     capsule(m, pts[i][0], pts[i][1], r, pts[i + 1][0], pts[i + 1][1], r - 0.08, FUR)
   }
-  stamp(buf, m, SHADE, DEEP, FUR)
+  stamp(buf, m, FUR)
 }
 
 export function drawCat(p: Pose, t: number): Uint8ClampedArray {
   const buf = new Uint8Array(W * H)
 
   const sh = newMask()
-  ellipse(sh, (p.hipX + p.shX) / 2 + 1, GROUND + 0.4, 15, 1.7, SHADOW)
+  ellipse(sh, (p.hipX + p.shX) / 2 + 1, GROUND + 0.4, 14, 1.3, SHADOW)
   for (let i = 0; i < sh.length; i++) if (sh[i]) buf[i] = SHADOW
 
   if (p.tailFront < 0.5) drawTail(buf, p, t)
@@ -172,7 +180,7 @@ export function drawCat(p: Pose, t: number): Uint8ClampedArray {
     capsule(far, jx, jy, 1.8, fx, fy - 1, 1.5, FAR)
     ellipse(far, fx + 0.8, fy - 1.3, 2.3, 1.4, FAR)
   }
-  stamp(buf, far, FARSH, FARSH, FAR)
+  stamp(buf, far, FAR)
 
   // body: arched torso, haunch, chest, neck, upper legs and chest ruff in one silhouette
   const body = newMask()
@@ -199,12 +207,12 @@ export function drawCat(p: Pose, t: number): Uint8ClampedArray {
   capsule(body, ...frontRoot(1), 2.7, fjx, fjy, 2.1, FUR)
   const [hjx, hjy] = joint(...hindRoot(1), p.hnx, p.hny, 8, 8)
   capsule(body, ...hindRoot(1), 3.5, hjx, hjy, 2.0, FUR)
-  stamp(buf, body, SHADE, DEEP, FUR)
+  stamp(buf, body, FUR)
   // a few fur strokes on the chest
   for (let i = 0; i < 3; i++) {
     const x = (p.shX + 1.5 - i * 0.6) * S, y = (p.shY + 0.5 + i * 1.8) * S
-    line(buf, x - 2, y - 2, x, y, SHADE, [FUR])
-    line(buf, x, y, x + 1, y - 2, SHADE, [FUR])
+    line(buf, x - 2, y - 2, x, y, LINE, [FUR, SHADE])
+    line(buf, x, y, x + 1, y - 2, LINE, [FUR, SHADE])
   }
 
   // near lower legs + paws with toe lines
@@ -213,10 +221,10 @@ export function drawCat(p: Pose, t: number): Uint8ClampedArray {
   ellipse(legs, p.fnx + 0.8, p.fny - 1.3, 2.4, 1.5, FUR)
   capsule(legs, hjx, hjy, 1.9, p.hnx, p.hny - 1, 1.6, FUR)
   ellipse(legs, p.hnx + 0.8, p.hny - 1.3, 2.4, 1.5, FUR)
-  stamp(buf, legs, SHADE, DEEP, FUR)
+  stamp(buf, legs, FUR)
   for (const [fx, fy] of [[p.fnx, p.fny], [p.hnx, p.hny]]) {
     const x = (fx + 0.8) * S, y = (fy - 1.3) * S
-    for (const dx of [1, 3]) line(buf, x + dx, y + 1, x + dx, y + 2, OUT, [FUR, SHADE, DEEP])
+    for (const dx of [1, 3]) line(buf, x + dx, y + 1, x + dx, y + 2, LINE, [FUR, SHADE])
   }
 
   if (p.tailFront >= 0.5) drawTail(buf, p, t)
@@ -225,12 +233,13 @@ export function drawCat(p: Pose, t: number): Uint8ClampedArray {
 
   if (p.zz > 0.5) {
     const k = (t * 0.6) % 1
-    glyph(buf, 'z', p.headX + 7 + k * 4, p.headY - 11 - k * 7, OUT)
+    glyph(buf, 'z', p.headX + 7 + k * 4, p.headY - 11 - k * 7, DARK)
     const k2 = (t * 0.6 + 0.5) % 1
-    glyph(buf, k2 > 0.5 ? 'Z' : 'z', p.headX + 9 + k2 * 4, p.headY - 11 - k2 * 7, OUT)
+    glyph(buf, k2 > 0.5 ? 'Z' : 'z', p.headX + 9 + k2 * 4, p.headY - 11 - k2 * 7, DARK)
   }
-  if (p.q > 0.5) glyph(buf, '?', p.headX + 8, p.headY - 17, OUT)
-  if (p.bang > 0.5) glyph(buf, '!', p.headX + 9, p.headY - 17, OUT)
+  if (p.q > 0.5) glyph(buf, '?', p.headX + 8, p.headY - 17, DARK)
+  if (p.bang > 0.5) glyph(buf, '!', p.headX + 9, p.headY - 17, DARK)
+  if (p.eyeHappy > 0.5) glyph(buf, '<3', p.headX - 14, p.headY - 8 - Math.abs(Math.sin(t * 4)), DARK)
 
   const rgba = new Uint8ClampedArray(W * H * 4)
   for (let i = 0; i < buf.length; i++) rgba.set(PAL[buf[i]], i * 4)
@@ -249,7 +258,6 @@ function drawHead(buf: Uint8Array, p: Pose): void {
   const head = newMask()
   ellipse(head, hx, hy, 9.8, 8.2, FUR, p.headTilt)
   ellipse(head, ...at(0.8, 3.6), 8.8, 4.8, FUR, p.headTilt) // cheeks
-  ellipse(head, ...at(6.4, 2.6), 3.6, 3, FUR, p.headTilt) // muzzle bulge on the facing side
   // fluffy cheek tufts at the back of the face
   triangle(head, at(-8.6, 0.5), at(-8, 4.5), at(-11.2, 3.8), FUR)
   triangle(head, at(-7.6, 3.6), at(-5.8, 6.8), at(-9.6, 7), FUR)
@@ -265,7 +273,7 @@ function drawHead(buf: Uint8Array, p: Pose): void {
     triangle(head, b1, b2, tip, FUR)
     ears.push([b1, b2, tip])
   }
-  stamp(buf, head, SHADE, DEEP, FUR)
+  stamp(buf, head, FUR)
   for (const [b1, b2, tip] of ears) {
     const cx = (b1[0] + b2[0] + tip[0]) / 3, cy = (b1[1] + b2[1] + tip[1]) / 3 + 0.8
     const k = (q: number[], f: number): number[] => [cx + (q[0] - cx) * f, cy + (q[1] - cy) * f]
@@ -277,85 +285,82 @@ function drawHead(buf: Uint8Array, p: Pose): void {
     }
   }
 
-  // eyes: near eye (with monocle) is bigger; far eye sits near the facing edge
-  const near = P(-2.6, 0.6), farEye = P(4.6, 0.4)
-  drawEye(buf, farEye[0], farEye[1], 2.6, 3.8, p)
-  drawEye(buf, near[0], near[1], 3.6, 4.2, p)
+  // Face on a 3/4 view: the vertical centre line is shifted toward the facing side (dx = CX); eye bottoms sit on
+  // the head's horizontal centre line; the far eye is narrower and closer to the bridge of the nose.
+  const CX = 2.4
+  const near = P(CX - 4.6, -0.6), farEye = P(CX + 3.4, -0.6)
+  drawEye(buf, farEye[0], farEye[1], 2, 2.4, p)
+  drawEye(buf, near[0], near[1], 2.8, 2.6, p)
 
-  // nose + mouth on the muzzle
-  const [nx, ny] = P(7.2, 2.8)
+  // nose on the centre line, mouth just below
+  const [nx, ny] = P(CX + 0.2, 2.6)
   for (const [dx, dy] of [[-1, 0], [0, 0], [1, 0], [0, 1]]) px(buf, nx + dx, ny + dy, PINKD)
   if (p.mouth > 0.5) {
     const m = newMask()
-    ellipse(m, (nx - 0.5) / S, (ny + 4.5) / S, 1.5, 1.4, PINKD)
-    stamp(buf, m, PINKD, PINKD, PINKD)
+    ellipse(m, nx / S, (ny + 3.5) / S, 1.2, 1.1, PINKD)
+    for (let i = 0; i < m.length; i++) if (m[i]) buf[i] = PINKD
   } else {
-    line(buf, nx, ny + 2, nx, ny + 3, OUT)
-    line(buf, nx, ny + 3, nx - 2, ny + 4, OUT)
-    line(buf, nx - 2, ny + 4, nx - 3, ny + 3, OUT)
-    line(buf, nx, ny + 3, nx + 2, ny + 4, OUT)
+    px(buf, nx, ny + 2, OUT)
+    line(buf, nx, ny + 2, nx - 2, ny + 3, OUT)
+    line(buf, nx, ny + 2, nx + 2, ny + 3, OUT)
   }
 
-  // whiskers: long on the facing side, short stubs on the back cheek
-  for (const [dy, ey] of [[0, -2], [2, 1], [4, 4]]) line(buf, nx + 4, ny + dy, nx + 18, ny + dy + ey, WHISK, [0, FUR, SHADE, DEEP, SHADOW])
-  const [wx, wy] = P(-8.8, 2.4)
-  for (const [dy, ey] of [[2, 0], [4, 3]]) line(buf, wx, wy + dy, wx - 8, wy + dy + ey, WHISK, [0, SHADOW])
+  // whiskers from both sides of the muzzle; the far side is foreshortened
+  for (const [dy, ey] of [[0, -2], [2, 1]]) {
+    line(buf, nx + 5, ny + dy + 1, nx + 13, ny + dy + 1 + ey, WHISK, [0, FUR, SHADE, SHADOW])
+    line(buf, nx - 6, ny + dy + 1, nx - 16, ny + dy + 1 + ey, WHISK, [0, FUR, SHADE, SHADOW])
+  }
 
   // monocle around the near eye, chain looping down to the chest and back up behind the neck
   const [mx, my] = near
-  for (let y = -8; y <= 8; y++)
-    for (let x = -8; x <= 8; x++) {
+  for (let y = -7; y <= 7; y++)
+    for (let x = -7; x <= 7; x++) {
       const d = Math.hypot(x + 0.5, y + 0.5)
-      if (d < 5.2 || d >= 7.6) continue
-      const edge = d < 5.9 || d >= 6.9
-      px(buf, mx + x, my + y, edge ? GOLDD : x + y < -4 ? GOLDL : x + y > 3 ? GOLDD : GOLD)
+      if (d < 4.4 || d >= 6.2) continue
+      const edge = d >= 5.5
+      px(buf, mx + x, my + y, edge ? GOLDD : x + y < -3 ? GOLDL : GOLD)
     }
-  px(buf, mx + 2, my - 3, GLINT)
-  px(buf, mx + 3, my - 2, GLINT)
-  const start = [mx - 3, my + 7]
+  px(buf, mx + 2, my - 2, GLINT)
+  const start = [mx - 2, my + 6]
   const chest = [(p.shX + p.shR * 0.6) * S, (p.shY + 1) * S]
   const neck = [(p.shX - p.shR * 0.4) * S, (p.shY - p.shR * 0.8) * S]
   const chain = (a: number[], b: number[], sag: number, steps: number): void => {
     for (let i = 0; i <= steps; i++) {
+      if (i % 2) continue // dotted, like beads
       const u = i / steps
       const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u + Math.sin(u * Math.PI) * sag
-      px(buf, x, y, i % 3 === 2 ? GOLDD : GOLD)
+      px(buf, x, y, i % 4 === 0 ? GOLD : GOLDD)
     }
   }
   chain(start, chest, 4, 24)
   chain(chest, neck, 3, 16)
 }
 
-/** Half-lidded anime eye; the upper lid always covers a little (the cat is a bit smug). */
+/** Small soft eye: blue oval under a dark-brown upper lid, one highlight. Lid sits a little low (calm, smug). */
 function drawEye(buf: Uint8Array, cx: number, cy: number, rx: number, ry: number, p: Pose): void {
   if (p.eyeHappy > 0.5) {
-    for (let i = -rx; i <= rx; i++) px(buf, cx + i, cy + 1 - (rx - Math.abs(i)) * 0.8, OUT)
+    for (let i = -rx; i <= rx; i++) px(buf, cx + i, cy + 1 - (rx - Math.abs(i)) * 0.7, DARK)
     return
   }
   if (p.eyeOpen < 0.25) {
-    for (let i = -rx; i <= rx; i++) px(buf, cx + i, cy + 1 + Math.sqrt(Math.max(0, 1 - (i / rx) ** 2)) * 1.6, OUT)
+    for (let i = -rx; i <= rx; i++) px(buf, cx + i, cy + Math.sqrt(Math.max(0, 1 - (i / rx) ** 2)) * 1.2, DARK)
     return
   }
-  const lid = 0.22 + (1 - p.eyeOpen) * 0.6
+  const lid = 0.18 + (1 - p.eyeOpen) * 0.6
   const top = cy - ry
-  const pcx = cx + p.gazeX * rx * 0.35, pcy = cy + 0.8 + p.gazeY * 1.2
-  const prx = 0.9 + p.pupil * 1.1, pry = ry * 0.62
+  const pcx = cx + p.gazeX * rx * 0.4, pcy = cy + 0.5 + p.gazeY
+  const prx = 0.5 + p.pupil * 0.9, pry = ry * 0.7
   let lidRow = Infinity
   for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
     for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
       const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry
       if (dx * dx + dy * dy > 1) continue
       const v = (y + 0.5 - top) / (2 * ry)
-      if (v < lid) continue // covered by the lid: stays fur
+      if (v < lid) continue
       lidRow = Math.min(lidRow, y)
       const inPupil = ((x + 0.5 - pcx) / prx) ** 2 + ((y + 0.5 - pcy) / pry) ** 2 <= 1
-      const rim = dx * dx + dy * dy > 0.8
-      px(buf, x, y, inPupil ? PUPIL : rim || v < lid + 0.2 ? IRISD : IRIS)
+      px(buf, x, y, inPupil ? PUPIL : v < lid + 0.25 ? IRISD : IRIS)
     }
-  // heavy upper lid line with a flick at the outer corner, plus highlights
-  for (let x = Math.floor(cx - rx) - 1; x <= Math.ceil(cx + rx); x++) px(buf, x, lidRow - 1, OUT)
-  px(buf, cx + rx + 1, lidRow - 2, OUT)
-  px(buf, cx - rx * 0.4, lidRow + 1, HI)
-  px(buf, cx - rx * 0.4 + 1, lidRow + 1, HI)
-  px(buf, cx + rx * 0.4, cy + ry * 0.55, HI)
+  for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) px(buf, x, lidRow - 1, DARK)
+  px(buf, cx - 1, lidRow + 1, HI)
 }
