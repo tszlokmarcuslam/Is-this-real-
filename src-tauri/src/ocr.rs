@@ -1,7 +1,7 @@
 //! Screen OCR via Windows.Media.Ocr (replaces tesseract.js). Boxes are in the image's physical pixels.
 use crate::types::{Rect, TextBlock};
 use anyhow::Result;
-use image::RgbaImage;
+use image::{imageops, RgbaImage};
 
 pub async fn blocks(img: &RgbaImage) -> Result<Vec<TextBlock>> {
     let (w, h) = img.dimensions();
@@ -11,6 +11,42 @@ pub async fn blocks(img: &RgbaImage) -> Result<Vec<TextBlock>> {
     }
     let lines = tokio::task::spawn_blocking(move || recognize(bgra, w, h)).await??;
     Ok(group(lines))
+}
+
+const LEAD_IN: &str = "The answer to this sum is";
+
+/// Windows OCR ignores a lone "1+1", but reads it on the same line as ordinary words: put the snip's ink after
+/// a picture of LEAD_IN. The result is a guess, so only use it if it parses as a sum.
+pub async fn lone_line(img: &RgbaImage) -> Option<String> {
+    let line = after_lead_in(img)?;
+    let text = blocks(&line).await.ok()?.into_iter().map(|b| b.text).collect::<Vec<_>>().join(" ");
+    Some(text.strip_prefix(LEAD_IN)?.trim().to_string())
+}
+
+fn after_lead_in(img: &RgbaImage) -> Option<RgbaImage> {
+    let grey = imageops::grayscale(img);
+    let paper = grey.get_pixel_checked(0, 0)?[0];
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+    for (x, y, _) in grey.enumerate_pixels().filter(|(_, _, p)| p[0].abs_diff(paper) > 60) {
+        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+    }
+    if x0 > x1 {
+        return None; // blank
+    }
+    let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    if h > 300 || w < h {
+        return None; // a picture, not a line of text
+    }
+    let mut ink = imageops::crop_imm(&grey, x0, y0, w, h).to_image();
+    if paper < 128 {
+        imageops::invert(&mut ink);
+    }
+    let ink = imageops::resize(&ink, (w * 28 / h).max(1), 28, imageops::FilterType::CatmullRom);
+    let lead = image::load_from_memory(include_bytes!("ocr_lead_in.png")).ok()?.to_luma8();
+    let mut out = image::GrayImage::from_pixel(lead.width() + ink.width() + 40, lead.height(), image::Luma([255]));
+    imageops::replace(&mut out, &lead, 0, 0);
+    imageops::replace(&mut out, &ink, lead.width() as i64, 42);
+    Some(image::DynamicImage::ImageLuma8(out).to_rgba8())
 }
 
 #[cfg(windows)]
@@ -111,6 +147,17 @@ mod tests {
         let mut h = l("Heading", 100.0, 60.0, 400.0);
         h.1.height = 40.0;
         assert_eq!(group(vec![h, l("body", 100.0, 105.0, 400.0)]).len(), 2);
+    }
+
+    #[test]
+    fn lead_in_takes_a_line_but_not_a_picture_or_blank() {
+        let mut img = RgbaImage::from_pixel(300, 200, image::Rgba([20, 20, 20, 255]));
+        assert!(after_lead_in(&img).is_none());
+        imageops::replace(&mut img, &RgbaImage::from_pixel(80, 20, image::Rgba([250, 250, 250, 255])), 50, 60);
+        let out = after_lead_in(&img).unwrap();
+        assert!(out.get_pixel(out.width() - 60, 50)[0] < 20); // light on dark comes out dark on white
+        let picture = RgbaImage::from_fn(300, 400, |x, _| image::Rgba([(x % 256) as u8; 4]));
+        assert!(after_lead_in(&picture).is_none());
     }
 
     /// Needs a Windows OCR language pack; run with `cargo test -- --ignored`.

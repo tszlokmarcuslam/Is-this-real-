@@ -24,9 +24,6 @@ Examples:
 "Is that restaurant good?" -> {"claims":[]}
 Reply with JSON only.`
 
-export const VISION_PROMPT = `Read the image. List the main factual claims or factual questions a reader may want verified (at most 3), each as one standalone sentence that includes needed visual context (who/what/where). Ignore opinions and UI text.
-Reply with JSON only: {"claims":[...]} or {"claims":[]} if there is nothing checkable.`
-
 export const PERSONA_PRESETS = [
   { id: 'default', name: 'Default Helpful Pet', prompt: 'Friendly, warm, helpful desktop pet. Plain, clear English.' },
   { id: 'genz', name: 'Gen-Z Slang / Internet Native', prompt: "Gen-Z internet native. Uses slang like 'no cap', 'fr', 'lowkey', 'bestie', 'it's giving'." },

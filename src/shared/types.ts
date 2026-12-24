@@ -22,7 +22,8 @@ export const VerdictSchema = z.object({
   verdict: z.enum(['true', 'false', 'unsure']),
   claim: z.string().default(''),
   summary: z.string().default(''),
-  sources: z.array(z.object({ title: z.string(), url: z.string() })).default([])
+  sources: z.array(z.object({ title: z.string(), url: z.string() })).default([]),
+  basis: z.enum(['math', 'model', 'ai-check']).optional() // what it rests on when it isn't web sources (see types.rs)
 })
 export type Verdict = z.infer<typeof VerdictSchema>
 

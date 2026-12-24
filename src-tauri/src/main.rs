@@ -1,7 +1,9 @@
 // No console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod aicheck;
 mod autopilot;
+mod calc;
 mod capture;
 mod diff;
 mod factcheck;
@@ -48,6 +50,7 @@ fn main() {
                 app,
                 &[
                     &item("check", "Check This  (Alt+Shift+C)")?,
+                    &item("aicheck", "AI-made?")?,
                     &item("listen", "Listen on/off")?,
                     &item("autopilot", "Auto Pilot on/off")?,
                     &PredefinedMenuItem::separator(app)?,

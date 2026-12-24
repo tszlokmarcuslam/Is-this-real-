@@ -47,7 +47,7 @@ function Snip(): ReactNode {
     >
       {image && <img className="shot" src={image} alt="" draggable={false} />}
       {box ? <div className="sel" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} /> : <div className="dim" />}
-      <div className="hint">Drag to select what to fact-check · Esc to cancel</div>
+      <div className="hint">Drag to select what to check · Esc to cancel</div>
     </div>
   )
 }

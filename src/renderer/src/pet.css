@@ -174,7 +174,7 @@ canvas.sprite.pixel {
   width: 284px;
   bottom: 40px;
   max-height: 380px;
-  overflow-y: auto;
+  overflow: hidden auto; /* .close sits in the padding and would add a sideways scrollbar */
   overscroll-behavior: contain;
   z-index: 2;
   box-sizing: border-box;
@@ -224,6 +224,10 @@ canvas.sprite.pixel {
 .bubble .claim {
   font-size: 12px;
   font-style: italic;
+  color: rgba(255, 255, 255, 0.55);
+}
+.bubble .note {
+  font-size: 11px;
   color: rgba(255, 255, 255, 0.55);
 }
 .bubble .sources {

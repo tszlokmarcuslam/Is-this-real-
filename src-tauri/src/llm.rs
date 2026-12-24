@@ -65,6 +65,23 @@ pub async fn chat(task: &str, messages: Vec<Value>, json: bool) -> anyhow::Resul
     Ok(res["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string())
 }
 
+/// Load a local model and let it read the system prompt ahead of the real request. Cloud models need neither.
+pub async fn warm(task: &str, messages: Vec<Value>) {
+    let t = target(task);
+    if t.is_ollama {
+        let body = json!({ "model": t.model, "max_tokens": 1, "messages": messages });
+        let _ = send(&t, http().post(format!("{}/chat/completions", t.base)).json(&body)).await;
+    }
+}
+
+/// Ollama unloads a model after 5 idle minutes and loading it again takes ~10 s. After a check, keep it for 30.
+pub async fn keep_loaded(tasks: [&str; 2]) {
+    for t in tasks.map(target).into_iter().filter(|t| t.is_ollama) {
+        let body = json!({ "model": t.model, "keep_alive": "30m" });
+        let _ = send(&t, http().post(format!("{}/api/generate", crate::ollama::api_base())).json(&body)).await;
+    }
+}
+
 pub async fn ollama_status() -> (bool, Vec<String>) {
     let s = settings::get();
     let base = s.providers.iter().find(|p| p.id == "ollama").map(|p| p.base_url.as_str()).unwrap_or(OLLAMA_URL);

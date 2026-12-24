@@ -1,7 +1,8 @@
 //! Port of src/shared/verdict.ts and src/shared/route.ts.
-use crate::types::{ollama_provider, Provider, Routes, Settings, Verdict, VerdictKind};
+use crate::search::SearchResult;
+use crate::types::{ollama_provider, Provider, Routes, Settings, Source, Verdict, VerdictKind};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 /// Models often wrap JSON in prose or code fences: take the outermost {...}.
 pub fn extract_json(text: &str) -> Option<Value> {
@@ -19,18 +20,31 @@ pub fn unsure(claim: &str) -> Verdict {
         claim: claim.into(),
         summary: "I am not sure, there are no reputable sources I can compare this to online.".into(),
         sources: vec![],
+        basis: None,
     }
 }
 
-/// Parse a model verdict, keeping only sources that came from our search results.
-pub fn parse_verdict(text: &str, claim: &str, allowed_urls: &[String]) -> Option<Verdict> {
-    let v: Verdict = serde_json::from_value(extract_json(text)?).ok()?;
-    let allowed: HashSet<&str> = allowed_urls.iter().map(String::as_str).collect();
-    let sources: Vec<_> = v.sources.into_iter().filter(|s| allowed.contains(s.url.as_str())).collect();
+#[derive(serde::Deserialize)]
+struct Reply {
+    verdict: VerdictKind,
+    #[serde(default)]
+    summary: String,
+    #[serde(default)]
+    sources: Vec<Value>,
+}
+
+/// Parse a model verdict. It cites search results by number (1-based): less to write than URLs, and none can be invented.
+pub fn parse_verdict(text: &str, claim: &str, results: &[SearchResult]) -> Option<Verdict> {
+    let v: Reply = serde_json::from_value(extract_json(text)?).ok()?;
+    let cited: BTreeSet<usize> = v.sources.iter().filter_map(|n| n.as_u64().or_else(|| n.as_str()?.trim().parse().ok())).map(|n| n as usize).collect();
+    let sources: Vec<_> = cited
+        .into_iter()
+        .filter_map(|n| results.get(n.checked_sub(1)?))
+        .map(|r| Source { title: r.title.clone(), url: r.url.clone() })
+        .collect();
     // A true/false call with no real source is a hallucination risk.
     let verdict = if v.verdict != VerdictKind::Unsure && sources.is_empty() { VerdictKind::Unsure } else { v.verdict };
-    let claim = if v.claim.trim().is_empty() { claim.to_string() } else { v.claim.trim().to_string() };
-    Some(Verdict { verdict, claim, summary: v.summary, sources })
+    Some(Verdict { verdict, claim: claim.into(), summary: v.summary, sources, basis: None })
 }
 
 /// route.ts resolveRoute: the routed provider, else Ollama with the task's default model.
@@ -50,7 +64,7 @@ pub fn resolve_route(s: &Settings, task: &str) -> (Provider, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{Route, Source};
+    use crate::types::Route;
     use serde_json::json;
 
     #[test]
@@ -65,30 +79,24 @@ mod tests {
         assert_eq!(extract_json("} {"), None);
     }
 
-    const OK: &str = "https://nasa.gov/a";
-
-    #[test]
-    fn keeps_allowed_sources_and_fills_empty_claim() {
-        let text = json!({"verdict": "false", "claim": "", "summary": "s",
-            "sources": [{"title": "N", "url": OK}, {"title": "X", "url": "https://fake.com"}]})
-        .to_string();
-        let v = parse_verdict(&text, "the claim", &[OK.into()]).unwrap();
-        assert_eq!(
-            v,
-            Verdict {
-                verdict: VerdictKind::False,
-                claim: "the claim".into(),
-                summary: "s".into(),
-                sources: vec![Source { title: "N".into(), url: OK.into() }]
-            }
-        );
+    fn found() -> Vec<SearchResult> {
+        ["a", "b"].map(|x| SearchResult { title: x.into(), url: format!("https://nasa.gov/{x}"), snippet: String::new() }).into()
     }
 
     #[test]
-    fn downgrades_without_allowed_sources() {
-        let v = parse_verdict(r#"{"verdict":"true","sources":[{"title":"X","url":"https://fake.com"}]}"#, "c", &[OK.into()]).unwrap();
-        assert_eq!(v.verdict, VerdictKind::Unsure);
-        assert!(v.sources.is_empty());
+    fn cited_numbers_become_our_sources() {
+        let v = parse_verdict(r#"{"verdict":"false","summary":"s","sources":[2,"1",2,0,9]}"#, "the claim", &found()).unwrap();
+        assert_eq!((v.verdict, v.claim.as_str(), v.summary.as_str()), (VerdictKind::False, "the claim", "s"));
+        assert_eq!(v.sources.iter().map(|s| s.url.as_str()).collect::<Vec<_>>(), ["https://nasa.gov/a", "https://nasa.gov/b"]);
+    }
+
+    #[test]
+    fn downgrades_without_real_sources() {
+        for sources in ["[]", "[7]", r#"[{"title":"X","url":"https://fake.com"}]"#] {
+            let v = parse_verdict(&format!(r#"{{"verdict":"true","sources":{sources}}}"#), "c", &found()).unwrap();
+            assert_eq!(v.verdict, VerdictKind::Unsure);
+            assert!(v.sources.is_empty());
+        }
     }
 
     #[test]

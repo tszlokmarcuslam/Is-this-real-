@@ -44,6 +44,16 @@ pub fn data_url(png: &[u8]) -> String {
     format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
 }
 
+/// Data URL for a vision model, at most 1280 px a side: they shrink pictures anyway, and big ones only cost time.
+pub fn model_url(img: &RgbaImage) -> String {
+    let scale = 1280.0 / img.width().max(img.height()) as f64;
+    if scale >= 1.0 {
+        return data_url(&png(img));
+    }
+    let side = |v: u32| ((v as f64 * scale).round() as u32).max(1);
+    data_url(&png(&imageops::resize(img, side(img.width()), side(img.height()), imageops::FilterType::Triangle)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -414,7 +414,8 @@ async fn pick_region(app: &AppHandle) -> anyhow::Result<Option<Rect>> {
     Ok(rx.await.ok().flatten())
 }
 
-pub async fn check(app: AppHandle) {
+/// `ai`: ask whether the snip was made by AI instead of whether it is true.
+pub async fn check(app: AppHandle, ai: bool) {
     {
         let mut st = s();
         if st.checking {
@@ -422,14 +423,38 @@ pub async fn check(app: AppHandle) {
         }
         st.checking = true;
     }
-    if let Err(e) = check_inner(&app).await {
+    if let Err(e) = check_inner(&app, ai).await {
         fail(&app, e, false);
     }
+    spawn(crate::llm::keep_loaded(["vision", "factcheck"]));
     s().checking = false;
 }
 
-async fn check_inner(app: &AppHandle) -> anyhow::Result<()> {
+/// Three later frames of the region if it is moving, else none.
+async fn more_frames(win: &WebviewWindow, first: image::RgbaImage, rect: Rect) -> anyhow::Result<Vec<image::RgbaImage>> {
+    let _ = win.hide(); // the cat moves too: keep it out of the frames
+    let mut frames = vec![];
+    let done = async {
+        for _ in 0..3 {
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            let f = spawn_blocking(move || anyhow::Ok(crate::capture::crop(&crate::capture::capture_primary()?, rect))).await??;
+            if frames.is_empty() && !crate::aicheck::moved(&first, &f) {
+                break;
+            }
+            frames.push(f);
+        }
+        anyhow::Ok(())
+    }
+    .await;
+    let _ = win.show();
+    done.map(|_| frames)
+}
+
+async fn check_inner(app: &AppHandle, ai: bool) -> anyhow::Result<()> {
     let Some(win) = pet(app) else { return Ok(()) };
+    if !ai {
+        spawn(crate::factcheck::warm_up());
+    }
     let _ = win.hide();
     tokio::time::sleep(Duration::from_millis(150)).await; // let the compositor drop the pet before capturing
     let shot = spawn_blocking(|| {
@@ -445,16 +470,20 @@ async fn check_inner(app: &AppHandle) -> anyhow::Result<()> {
     s().snip_image.clear();
     let Some(rect) = rect? else { return Ok(()) };
     set_state(app, "scanning");
-    let png = spawn_blocking(move || crate::capture::png(&crate::capture::crop(&shot, rect))).await?;
-    let claims = crate::factcheck::claims_from_image(&png).await?;
-    let Some(claim) = claims.first() else {
+    if ai {
+        let img = crate::capture::crop(&shot, rect);
+        let v = crate::aicheck::check(img.clone(), more_frames(&win, img, rect)).await?;
+        show_verdict(app, &v, false);
+        return Ok(());
+    }
+    let content = crate::factcheck::read_snip(&crate::capture::crop(&shot, rect)).await;
+    set_state(app, "thinking");
+    let Some(v) = crate::factcheck::check_snip(content).await? else {
         set_state(app, "verdict_unsure");
         text_bubble(app, "I couldn't find anything checkable there.".into(), false);
         schedule_rest(app, 12000);
         return Ok(());
     };
-    set_state(app, "thinking");
-    let v = crate::factcheck::check_claim(claim).await;
     show_verdict(app, &v, false);
     Ok(())
 }
@@ -564,7 +593,10 @@ pub fn action(app: &AppHandle, name: &str) {
     let app = app.clone();
     match name {
         "check" => {
-            spawn(check(app));
+            spawn(check(app, false));
+        }
+        "aicheck" => {
+            spawn(check(app, true));
         }
         "listen" => {
             spawn(async move {

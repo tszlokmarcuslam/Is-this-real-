@@ -29,6 +29,10 @@ pub struct Verdict {
     pub summary: String,
     #[serde(default)]
     pub sources: Vec<Source>,
+    /// What the verdict rests on when it isn't web sources: "math" (computed) "model" (the AI's own knowledge)
+    /// or "ai-check" (aicheck.rs: false = likely AI-made, true = likely human-made, claim = what was checked).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basis: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

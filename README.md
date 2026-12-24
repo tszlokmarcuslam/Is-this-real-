@@ -5,7 +5,8 @@ An always-on-top desktop pet that fact-checks what you see and hear. Local-first
 Spec: [desktop_ai_fact_checking_pet_project_plan.md](desktop_ai_fact_checking_pet_project_plan.md)
 
 ## Features
-- **Check This** — click the pet (or press `Alt+Shift+C`), drag a box around anything on screen, get a Verified / Debunked / Unverified verdict with sources.
+- **Check This** — click the pet (or press `Alt+Shift+C`), drag a box around anything on screen, get a Verified / Misinformation / Unverified verdict. Sums are worked out in code, well-known facts are answered by the model straight away (marked "not checked online"), and only things that can change or that the model doesn't know are searched, with sources.
+- **AI-made?** — drag a box around a text, picture, video or web page and get an estimate of whether AI made it, with the reason. See [Limits](#limits-of-ai-made).
 - **Listen to Me** — transcribes your mic (system audio needs you to share it in a picker) with in-app Whisper, filters out chatter, and pops up verdicts for real claims.
 - **Auto Pilot** — OCRs your screen every few seconds; when it finds misinformation the pet walks over to it and highlights it in red.
 - **Customise** — persona presets (Gen-Z, Scholarly Owl, Noir Detective…) or your own voice; skins, hue tint, accessories; import 4 PNGs or a full `skin.json` sprite pack.
@@ -37,9 +38,15 @@ When it starts, the cat appears at the bottom-right of your screen and the app c
 (starting it if it isn't running). If models are missing it says so in a speech bubble; download them in
 Settings → Models.
 
-- **Click the cat** for the menu: Check This, Listen to Me, Auto Pilot, Settings, Quit.
+- **Click the cat** for the menu: Check This, AI-made?, Listen to Me, Auto Pilot, Settings, Quit.
 - **Drag the cat** to move it. **`Alt+Shift+C`** starts Check This from anywhere.
 - The **tray icon** (bottom-right, by the clock) has the same menu; use it to quit.
+
+## Limits of AI-made?
+It is an estimate, not proof. Don't accuse anyone on it alone.
+- **Text:** the model weighs specific, personal detail against smooth, generic wording. Formal human writing can look like AI, and AI told to write casually can pass as human.
+- **Pages and apps:** measured in code: stock phrases, sample data and the purple-gradient template look. Three or more signs mean "likely AI-made"; other AI-made designs give "can't tell".
+- **Pictures and video:** "likely AI-made" only when a generator's label is readable. Otherwise it points out possible mistakes and says "can't tell". Video is compared over four frames, about two seconds.
 
 ## Custom pets
 A skin is a folder with `skin.json` plus images:

@@ -6,7 +6,7 @@ import './pet.css'
 import { PixelCat } from './cat/PixelCat.tsx'
 
 const api = window.api
-type Action = 'check' | 'listen' | 'autopilot' | 'settings' | 'quit'
+type Action = 'check' | 'aicheck' | 'listen' | 'autopilot' | 'settings' | 'quit'
 
 // Click-through: main makes the window ignore the mouse outside these rects (window CSS px).
 let catBox: Box | null = null // opaque cat area from PixelCat; image skins use the .pet box
@@ -78,14 +78,26 @@ function Rich({ text }: { text: string }): ReactNode {
 
 const LABEL: Record<Verdict['verdict'], string> = { true: 'Verified', false: 'Misinformation', unsure: 'Unverified' }
 
+const AI_LABEL: Record<Verdict['verdict'], string> = { true: 'Likely human-made', false: 'Likely AI-made', unsure: "Can't tell" }
+
 function VerdictView({ v }: { v: Verdict }): ReactNode {
   const open = (url: string) => (e: React.MouseEvent) => {
     e.preventDefault()
     api.send('openExternal', url)
   }
   const summary = v.summary.trim()
+  if (v.basis === 'ai-check')
+    return (
+      <>
+        <p className="label">{`${v.claim}: ${AI_LABEL[v.verdict]}`}</p>
+        <p>{summary}</p>
+        <p className="note">An estimate, not proof. Don't accuse anyone on this alone.</p>
+      </>
+    )
   let head: string
-  if (v.verdict === 'true') head = (v.claim.trim().endsWith('?') ? "Here's what I found: " : 'Yes! This is true! ') + summary
+  if (v.basis === 'math') head = `${v.verdict === 'true' ? 'Yes!' : 'No.'} ${summary}`
+  else if (v.verdict === 'true') head = (v.claim.trim().endsWith('?') ? "Here's what I found: " : 'Yes! This is true! ') + summary
+  else if (v.verdict === 'false' && v.basis) head = `No, this is not right. ${summary}`
   else if (v.verdict === 'false') {
     const src = v.sources[0]?.title ?? 'reputable sources'
     head = `No, this is misinformation. According to ${src}, ${summary.replace(/\.$/, '')}.`
@@ -96,6 +108,7 @@ function VerdictView({ v }: { v: Verdict }): ReactNode {
       <p className="label">{LABEL[v.verdict]}</p>
       {v.claim && <p className="claim">“{v.claim}”</p>}
       <p>{head.trim()}</p>
+      {v.basis === 'model' && <p className="note">From the AI's own knowledge, not checked online.</p>}
       {v.sources.length > 0 && (
         <ul className="sources">
           {v.sources.map((s) => (
@@ -194,6 +207,7 @@ function Pet(): ReactNode {
 
   const items: [Action, string][] = [
     ['check', 'Check This'],
+    ['aicheck', 'AI-made?'],
     ['listen', `Listen to Me: ${modes.listening ? 'on' : 'off'}`],
     ['autopilot', `Auto Pilot: ${modes.autopilot ? 'on' : 'off'}`],
     ['settings', 'Settings'],
@@ -227,12 +241,12 @@ function Pet(): ReactNode {
       {menu && (
         <nav className="menu" aria-label="Pet menu">
           {items.map(([id, label], i) => {
-            const a = Math.PI - (i * Math.PI) / (items.length - 1) // arc over the pet, left to right
+            const a = Math.PI - (i * Math.PI) / (items.length - 1) // arc over the pet, left to right; widened near the top so long labels don't overlap
             return (
               <button
                 key={id}
                 data-hit
-                style={{ left: 380 + 118 * Math.cos(a), top: 330 - 118 * Math.sin(a) }}
+                style={{ left: 380 + 120 * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.6, top: 330 - 118 * Math.sin(a) }}
                 onClick={() => act(id)}
               >
                 {label}

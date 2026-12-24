@@ -22,7 +22,7 @@
  *   'ollama:pull'             (models: string[]) => null                  downloads; progress via 'ollama:pullProgress'
  *
  * send (renderer -> main, fire and forget)
- *   'pet:action'              (name: 'check' | 'listen' | 'autopilot' | 'settings' | 'quit')
+ *   'pet:action'              (name: 'check' | 'aicheck' | 'listen' | 'autopilot' | 'settings' | 'quit')
  *   'pet:hitRects'            (rects: Box[])                              clickable areas (CSS px); elsewhere is click-through
  *   'pet:moveBy'              (dx: number, dy: number)                    drag the pet window
  *   'pet:bubbleClosed'        ()
