@@ -107,15 +107,16 @@ fn detector_input(img: &RgbaImage) -> RgbaImage {
     imageops::crop_imm(&big, (w - 384) / 2, (h - 384) / 2, 384, 384).to_image()
 }
 
-/// Abstract 3D renders made by people reach 90-99%, and new generators or heavy edits can score low,
-/// so only a very high score is a verdict and a low one is never "real".
+/// Measured on 42 Wikimedia Commons pictures: at 95% it flags 0 of 18 real photos but catches only 6 of 24 AI pictures,
+/// and 11 of those 24 score under 10%. Abstract 3D renders made by people reach 90-99%.
+/// So only a very high score is a verdict, and a low one says nothing.
 fn detector_verdict(what: &str, p: f64) -> Verdict {
     let pct = (p * 100.0).round();
     if p >= 0.95 {
         return result(what, VerdictKind::False, format!("The detector is {pct}% sure it sees traces of an AI image generator. 3D art can fool it."));
     }
     let summary = if p <= 0.1 {
-        format!("The detector found almost no AI traces ({pct}%). That points to a real one, but new AI tools can slip past it.")
+        format!("The detector found no AI traces ({pct}%), but it misses many pictures from newer AI tools, so this doesn't mean it is real.")
     } else {
         format!("The detector isn't sure ({pct}% AI).")
     };
