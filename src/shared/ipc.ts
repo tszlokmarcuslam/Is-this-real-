@@ -30,6 +30,7 @@
  *   'openExternal'            (url: string)                               http(s) only
  *   'snip:done'               (rect: Box | null)                          DIP, relative to the snip window
  *   'listen:text'             (text: string)                              transcribed chunk
+ *   'detect:done'             (score: number | null)                     AI-image detector result, 0-1; null = failed
  *   'listen:status'           (msg: string)                               e.g. model download progress / errors
  *
  * on (main -> renderer)
@@ -39,6 +40,7 @@
  *   all:       'settings:changed' (Settings), 'ollama:connected' (null),
  *              'ollama:pullProgress' ({ model, status, completed?, total? })
  *   overlay:   'overlay:boxes' (Box[])                                     empty array clears
- *   listen:    'listen:start' ({ mic, system, local: boolean, model: string }), 'listen:stop' ()
+ *   listen:    'listen:start' ({ mic, system, local: boolean, model: string }), 'listen:stop' (),
+ *              'detect:run' (dataUrl: string)                              384x384 picture for the AI-image detector
  */
 export {}

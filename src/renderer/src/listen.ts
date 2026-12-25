@@ -1,6 +1,12 @@
 import './api.ts'
-import { pipeline } from '@huggingface/transformers'
+import { AutoModelForImageClassification, env, pipeline, Tensor, type PreTrainedModel } from '@huggingface/transformers'
+import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
+import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 import { encodeWav } from '../../shared/wav'
+
+// Load the ONNX runtime from the app itself: by default it comes from a CDN through a blob: import, which fails in WebView2.
+env.useWasmCache = false
+env.backends.onnx.wasm!.wasmPaths = { mjs: new URL(ortMjs, location.href).href, wasm: new URL(ortWasm, location.href).href }
 
 const RATE = 16000 // Whisper's native rate
 const CHUNK_MS = 8000
@@ -119,3 +125,39 @@ window.api.on('listen:start', async (o: { mic: boolean; system: boolean; local: 
 })
 
 window.api.on('listen:stop', stop)
+
+// ---- AI-image detector ("AI-made?"). Lives here because this hidden window already hosts transformers.js.
+const SIDE = 384
+const MEAN = [0.48145466, 0.4578275, 0.40821073]
+const STD = [0.26862954, 0.26130258, 0.27577711]
+let detector: Promise<PreTrainedModel> | undefined
+
+/** Chance (0-1) that a 384x384 picture was AI-generated. */
+async function aiScore(url: string): Promise<number> {
+  detector ??= AutoModelForImageClassification.from_pretrained('buildborderless/CommunityForensics-DeepfakeDet-ViT', {
+    revision: 'ac6ee457bea904a373065754107451793b56db00', // pinned: earlier uploads had the wrong weights
+    dtype: 'int8',
+    device: 'wasm'
+  })
+  detector.catch(() => (detector = undefined)) // let the next check retry a failed download
+  const model = await detector
+  const bitmap = await createImageBitmap(await (await fetch(url)).blob())
+  const ctx = new OffscreenCanvas(SIDE, SIDE).getContext('2d')!
+  ctx.drawImage(bitmap, 0, 0)
+  const { data } = ctx.getImageData(0, 0, SIDE, SIDE)
+  const n = SIDE * SIDE
+  const x = new Float32Array(3 * n)
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) x[c * n + i] = (data[i * 4 + c] / 255 - MEAN[c]) / STD[c]
+  const { logits } = await model({ pixel_values: new Tensor('float32', x, [1, 3, SIDE, SIDE]) })
+  return 1 / (1 + Math.exp(-logits.data[0]))
+}
+
+window.api.on('detect:run', (url: string) => {
+  aiScore(url).then(
+    (score) => window.api.send('detect:done', score),
+    (e) => {
+      console.error('AI detector failed', e)
+      window.api.send('detect:done', null)
+    }
+  )
+})

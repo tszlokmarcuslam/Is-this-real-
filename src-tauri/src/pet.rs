@@ -40,6 +40,7 @@ struct Shell {
     hit_rects: Vec<Rect>,
     snip_image: String,
     snip_tx: Option<oneshot::Sender<Option<Rect>>>,
+    ai_score_tx: Option<oneshot::Sender<Option<f64>>>,
     rest_timer: Option<JoinHandle<()>>,
     autopilot_handle: Option<crate::autopilot::Autopilot>,
 }
@@ -502,6 +503,37 @@ fn modes_changed(app: &AppHandle) {
     }
 }
 
+/// The hidden window that runs in-app models: Whisper and the AI-image detector.
+async fn ensure_listen(app: &AppHandle) -> anyhow::Result<()> {
+    if app.get_webview_window("listen").is_none() {
+        let (_, rx) = build_loaded(
+            WebviewWindowBuilder::new(app, "listen", page("listen")).visible(false).on_permission_request(|_, kind| match kind {
+                PermissionKind::Microphone => PermissionResponse::Allow,
+                _ => PermissionResponse::Default,
+            }),
+        )?;
+        loaded(rx).await;
+    }
+    Ok(())
+}
+
+/// Chance (0-1) that a 384x384 picture was AI-generated. The first call downloads the detector (23 MB).
+pub async fn ai_score(img: &image::RgbaImage) -> anyhow::Result<f64> {
+    let app = APP.get().ok_or_else(|| anyhow::anyhow!("no app"))?;
+    ensure_listen(app).await?;
+    let (tx, rx) = oneshot::channel();
+    s().ai_score_tx = Some(tx);
+    app.emit_to("listen", "detect:run", crate::capture::data_url(&crate::capture::png(img)))?;
+    tokio::time::timeout(Duration::from_secs(120), rx).await??.ok_or_else(|| anyhow::anyhow!("the AI-image detector failed"))
+}
+
+pub fn ai_score_done(score: Option<f64>) {
+    let tx = s().ai_score_tx.take();
+    if let Some(tx) = tx {
+        let _ = tx.send(score);
+    }
+}
+
 async fn toggle_listen(app: &AppHandle) -> anyhow::Result<()> {
     let on = {
         let mut st = s();
@@ -513,15 +545,7 @@ async fn toggle_listen(app: &AppHandle) -> anyhow::Result<()> {
         let _ = app.emit_to("listen", "listen:stop", Value::Null);
         return Ok(());
     }
-    if app.get_webview_window("listen").is_none() {
-        let (_, rx) = build_loaded(
-            WebviewWindowBuilder::new(app, "listen", page("listen")).visible(false).on_permission_request(|_, kind| match kind {
-                PermissionKind::Microphone => PermissionResponse::Allow,
-                _ => PermissionResponse::Default,
-            }),
-        )?;
-        loaded(rx).await;
-    }
+    ensure_listen(app).await?;
     let st = serde_json::to_value(crate::settings::get())?;
     let stt = &st["routes"]["stt"];
     let _ = app.emit_to(

@@ -61,6 +61,11 @@ pub async fn check(img: RgbaImage, more_frames: impl std::future::Future<Output 
     if let Some(mark) = ai_mark(&text) {
         return Ok(result(what, VerdictKind::False, format!("It carries the label \"{mark}\".")));
     }
+    pet::status(Some("Checking for AI traces… (first time downloads 23 MB)"));
+    match detect(&frames).await {
+        Ok(p) => return Ok(detector_verdict(what, p)),
+        Err(e) => eprintln!("AI detector unavailable, asking the vision model: {e:#}"),
+    }
     pet::status(Some(if frames.len() > 1 { "Comparing video frames…" } else { "Looking for AI mistakes…" }));
     let user = json!([
         { "type": "text", "text": "Inspect this." },
@@ -82,6 +87,39 @@ fn text_verdict(reply: &str) -> Verdict {
         }
         _ => result("Text", VerdictKind::Unsure, "The signs are mixed, or there is too little text.".into()),
     }
+}
+
+/// Mean detector score over the frames.
+async fn detect(frames: &[RgbaImage]) -> anyhow::Result<f64> {
+    let mut sum = 0.0;
+    for f in frames {
+        sum += pet::ai_score(&detector_input(f)).await?;
+    }
+    Ok(sum / frames.len() as f64)
+}
+
+/// What the detector was trained on: shortest side 440, then the middle 384x384.
+fn detector_input(img: &RgbaImage) -> RgbaImage {
+    let scale = 440.0 / img.width().min(img.height()) as f64;
+    let side = |v: u32| ((v as f64 * scale).round() as u32).max(440);
+    let (w, h) = (side(img.width()), side(img.height()));
+    let big = imageops::resize(img, w, h, imageops::FilterType::CatmullRom);
+    imageops::crop_imm(&big, (w - 384) / 2, (h - 384) / 2, 384, 384).to_image()
+}
+
+/// Abstract 3D renders made by people reach 90-99%, and new generators or heavy edits can score low,
+/// so only a very high score is a verdict and a low one is never "real".
+fn detector_verdict(what: &str, p: f64) -> Verdict {
+    let pct = (p * 100.0).round();
+    if p >= 0.95 {
+        return result(what, VerdictKind::False, format!("The detector is {pct}% sure it sees traces of an AI image generator. 3D art can fool it."));
+    }
+    let summary = if p <= 0.1 {
+        format!("The detector found almost no AI traces ({pct}%). That points to a real one, but new AI tools can slip past it.")
+    } else {
+        format!("The detector isn't sure ({pct}% AI).")
+    };
+    result(what, VerdictKind::Unsure, summary)
 }
 
 /// A small model's word is not enough to call a picture AI-made, so a mistake it spots is only reported as a clue.
@@ -213,6 +251,16 @@ mod tests {
         assert_eq!(ai_mark("Made with AI"), Some("made with ai"));
         assert_eq!(ai_mark("Soravia Hotel"), None);
         assert_eq!(picture_verdict("Picture", r#"{"mistake":"six fingers"}"#).verdict, VerdictKind::Unsure);
+    }
+
+    #[test]
+    fn detector_gets_a_square_and_only_high_scores_decide() {
+        for (w, h) in [(1920, 1080), (30, 700), (440, 440)] {
+            assert_eq!(detector_input(&RgbaImage::new(w, h)).dimensions(), (384, 384));
+        }
+        assert_eq!(detector_verdict("Picture", 0.97).verdict, VerdictKind::False);
+        assert_eq!(detector_verdict("Picture", 0.9).verdict, VerdictKind::Unsure);
+        assert_eq!(detector_verdict("Picture", 0.01).verdict, VerdictKind::Unsure);
     }
 
     #[test]

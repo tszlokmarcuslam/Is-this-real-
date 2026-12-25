@@ -114,6 +114,7 @@ pub async fn ipc_send(app: AppHandle, _window: WebviewWindow, channel: String, a
             }
         }
         "snip:done" => pet::snip_done(&app, &arg(&args, 0)),
+        "detect:done" => pet::ai_score_done(arg(&args, 0).as_f64()),
         "listen:text" => pet::listen_text(&app, str_arg(&args, 0)),
         "listen:status" => pet::listen_status(&app, &str_arg(&args, 0)),
         _ => return Err(format!("unknown channel: {channel}")),

@@ -46,7 +46,7 @@ Settings → Models.
 It is an estimate, not proof. Don't accuse anyone on it alone.
 - **Text:** the model weighs specific, personal detail against smooth, generic wording. Formal human writing can look like AI, and AI told to write casually can pass as human.
 - **Pages and apps:** measured in code: stock phrases, sample data and the purple-gradient template look. Three or more signs mean "likely AI-made"; other AI-made designs give "can't tell".
-- **Pictures and video:** "likely AI-made" only when a generator's label is readable. Otherwise it points out possible mistakes and says "can't tell". Video is compared over four frames, about two seconds.
+- **Pictures and video:** a small detector ([CommunityForensics ViT](https://huggingface.co/buildborderless/CommunityForensics-DeepfakeDet-ViT), MIT, 23 MB, downloaded on first use, runs on your PC) looks for traces of image generators. "Likely AI-made" needs a score of 95% or a readable generator label. 3D art can fool it, and a low score does not prove a picture is real. Video uses four frames over about two seconds. If the detector can't load, the vision model points out possible mistakes instead.
 
 ## Custom pets
 A skin is a folder with `skin.json` plus images:
